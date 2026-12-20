@@ -24,6 +24,7 @@ dist/
 .flutter-plugins
 .flutter-plugins-dependencies
 build/
+pubspec.lock
 
 # macOS
 .DS_Store

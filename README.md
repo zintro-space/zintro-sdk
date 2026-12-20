@@ -166,6 +166,12 @@ commit this file; `MAVEN_CENTRAL_PASSWORD` is the Central Portal user token
 password, not your Sonatype login password, and differs from the GPG
 passphrase.
 
+Android publishing is fully automated: Gradle uploads to the OSSRH
+compatibility staging API, then `release.mjs` transfers the staging repository
+to the Central Portal and triggers the Portal publish API. Maven Central
+propagation takes about 15 minutes; monitor it at
+https://central.sonatype.com/publishing/deployments.
+
 Account setup links:
 
 - GitHub public repo: https://github.com/organizations/zintro-space/repositories/new (org `zintro-space`)

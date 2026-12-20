@@ -20,6 +20,15 @@ import { fileURLToPath } from 'node:url';
 const SDK_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_URL = 'https://github.com/zintro-space/zintro-sdk.git';
 const REPO_HTTPS = 'https://github.com/zintro-space/zintro-sdk';
+const MAVEN_NAMESPACE = 'space.zintro';
+const MAVEN_ARTIFACT = 'zintro-widget';
+const MAVEN_COORDINATES = `${MAVEN_NAMESPACE}:${MAVEN_ARTIFACT}`;
+const CENTRAL_PORTAL_API = 'https://central.sonatype.com';
+const CENTRAL_STAGING_API = 'https://ossrh-staging-api.central.sonatype.com';
+const CENTRAL_TRANSFER_TIMEOUT_MS = 60_000;
+const CENTRAL_REQUEST_TIMEOUT_MS = 20_000;
+const CENTRAL_DEPLOYMENT_WAIT_MS = 120_000;
+const CENTRAL_DEPLOYMENT_POLL_MS = 2_000;
 const envFile = [join(SDK_DIR, '.env.release'), resolve(SDK_DIR, '..', '.env.release')].find(
   (filePath) => existsSync(filePath),
 );
@@ -102,7 +111,7 @@ registry account is needed (CocoaPods Trunk is read-only for new pods).
 Accounts to create/configure:
   GitHub repo:       ${LINKS.githubRepo}
   npm account/token: ${LINKS.npmTokens} (login: npm login; create/use org @zintro-space: ${LINKS.npmOrg})
-  Maven Central:     ${LINKS.mavenCentral} (namespace space.zintro: ${LINKS.mavenNamespaces})
+  Maven Central:     ${LINKS.mavenCentral} (namespace ${MAVEN_NAMESPACE}: ${LINKS.mavenNamespaces})
   Maven signing key: ${LINKS.mavenGpg}
   pub.dev publisher: ${LINKS.pubdevPublishers} (${LINKS.pubdevPublishing})`);
 };
@@ -292,6 +301,119 @@ const mavenEnv = () => {
   };
 };
 
+const centralCredentials = () => {
+  const username = process.env.MAVEN_CENTRAL_USERNAME ?? '';
+  const password = process.env.MAVEN_CENTRAL_PASSWORD ?? '';
+  if (username === '' || password === '') {
+    throw new Error(
+      'Missing Maven Central credentials. Set MAVEN_CENTRAL_USERNAME and MAVEN_CENTRAL_PASSWORD.',
+    );
+  }
+  const encoded = Buffer.from(`${username}:${password}`).toString('base64');
+  return {
+    bearer: `Bearer ${encoded}`,
+    basic: `Basic ${encoded}`,
+  };
+};
+
+const centralRequest = async (
+  label,
+  url,
+  { method = 'GET', headers = {}, timeoutMs = CENTRAL_REQUEST_TIMEOUT_MS } = {},
+) => {
+  console.log(`$ ${method} ${url}`);
+  const response = await fetch(url, {
+    method,
+    headers,
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const body = await response.text();
+  if (!response.ok) {
+    const detail = body.trim() === '' ? '<empty response>' : body.trim().slice(0, 400);
+    throw new Error(`${label} failed (${response.status}): ${detail}`);
+  }
+  return body;
+};
+
+const listCentralDeployments = async (credentials) => {
+  const body = await centralRequest(
+    'list Central Portal deployments',
+    `${CENTRAL_PORTAL_API}/api/v1/publisher/deployments?page=0&size=100`,
+    {
+      headers: { Authorization: credentials.basic, Accept: 'application/json' },
+    },
+  );
+  const parsed = JSON.parse(body);
+  return Array.isArray(parsed.deployments) ? parsed.deployments : [];
+};
+
+const isMatchingDeployment = (deployment, releaseVersion) => {
+  const purl = `pkg:maven/${MAVEN_NAMESPACE}/${MAVEN_ARTIFACT}@${releaseVersion}`;
+  const components = Array.isArray(deployment.deploymentComponents)
+    ? deployment.deploymentComponents
+    : [];
+  return (
+    deployment.namespace === MAVEN_NAMESPACE &&
+    deployment.deploymentState === 'VALIDATED' &&
+    components.some(
+      (component) =>
+        typeof component?.purl === 'string' && component.purl.startsWith(purl),
+    )
+  );
+};
+
+const waitForCentralDeployment = async (
+  credentials,
+  releaseVersion,
+  deadline = Date.now() + CENTRAL_DEPLOYMENT_WAIT_MS,
+) => {
+  const deployments = await listCentralDeployments(credentials);
+  const matches = deployments.filter((deployment) =>
+    isMatchingDeployment(deployment, releaseVersion),
+  );
+  if (matches.length > 0) {
+    return matches.reduce((latest, current) =>
+      String(current.createTimestamp ?? '') > String(latest.createTimestamp ?? '')
+        ? current
+        : latest,
+    );
+  }
+  if (Date.now() >= deadline) {
+    throw new Error(
+      `Timed out waiting for a VALIDATED Central Portal deployment of ${MAVEN_COORDINATES}:${releaseVersion}`,
+    );
+  }
+  await new Promise((resolveTimer) => setTimeout(resolveTimer, CENTRAL_DEPLOYMENT_POLL_MS));
+  return waitForCentralDeployment(credentials, releaseVersion, deadline);
+};
+
+const publishAndroidDeployment = async (releaseVersion) => {
+  const credentials = centralCredentials();
+  console.log('   Transferring the staging repository to the Central Portal...');
+  await centralRequest(
+    'transfer staged repository',
+    `${CENTRAL_STAGING_API}/manual/upload/defaultRepository/${encodeURIComponent(MAVEN_NAMESPACE)}`,
+    {
+      method: 'POST',
+      headers: { Authorization: credentials.bearer, Accept: 'application/json' },
+      timeoutMs: CENTRAL_TRANSFER_TIMEOUT_MS,
+    },
+  );
+  const deployment = await waitForCentralDeployment(credentials, releaseVersion);
+  console.log(`   Publishing deployment ${deployment.deploymentId}...`);
+  await centralRequest(
+    'publish deployment',
+    `${CENTRAL_PORTAL_API}/api/v1/publisher/deployment/${encodeURIComponent(deployment.deploymentId)}`,
+    {
+      method: 'POST',
+      headers: { Authorization: credentials.bearer, Accept: 'application/json' },
+    },
+  );
+  console.log('   Central Portal deployment is PUBLISHING.');
+  console.log('   Maven Central propagation usually takes about 15 minutes.');
+  console.log(`   Track it at ${LINKS.mavenDeployments}`);
+};
+
 console.log(`zintro-sdk release: v${version}${dryRun ? ' (dry run)' : ''}`);
 console.log(`Targets: ${selected.join(', ')}${skipGit ? ' (git skipped)' : ''}`);
 
@@ -353,7 +475,7 @@ if (selected.includes('android')) {
   if (missingMaven.length > 0) {
     problems.push(
       `Missing Maven Central environment: ${missingMaven.join(', ')}.\n` +
-        `  Create a Central Portal account/token (${LINKS.mavenAccount}), verify the namespace 'space.zintro' (${LINKS.mavenNamespaces}), and a GPG key (${LINKS.mavenGpg}).`,
+        `  Create a Central Portal account/token (${LINKS.mavenAccount}), verify the namespace '${MAVEN_NAMESPACE}' (${LINKS.mavenNamespaces}), and a GPG key (${LINKS.mavenGpg}).`,
     );
   }
 }
@@ -438,7 +560,7 @@ if (selected.includes('ios')) {
 }
 
 if (selected.includes('android')) {
-  console.log('\n==> Android: Maven Central (space.zintro:zintro-widget)');
+  console.log(`\n==> Android: Maven Central (${MAVEN_COORDINATES})`);
   const env = mavenEnv();
   if (!dryRun && !env.MAVEN_CENTRAL_USERNAME) {
     env.MAVEN_CENTRAL_USERNAME = '';
@@ -450,9 +572,23 @@ if (selected.includes('android')) {
     cwd: join(SDK_DIR, 'android'),
     env,
   });
-  console.log(
-    `Check the deployment in the Central Portal (publish it if it is waiting for release): ${LINKS.mavenDeployments}`,
-  );
+  if (dryRun) {
+    console.log(
+      `$ POST ${CENTRAL_STAGING_API}/manual/upload/defaultRepository/${MAVEN_NAMESPACE}`,
+    );
+    console.log(
+      `$ POST ${CENTRAL_PORTAL_API}/api/v1/publisher/deployment/<deployment-id>`,
+    );
+  } else {
+    try {
+      await publishAndroidDeployment(version);
+    } catch (error) {
+      console.error(
+        `\nCentral Portal publish failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      process.exit(1);
+    }
+  }
 }
 
 if (selected.includes('npm')) {
@@ -478,10 +614,18 @@ if (selected.includes('flutter')) {
 if (dryRun) {
   console.log('\nDry run complete. No files, git refs, or packages were published.');
 } else {
-  console.log(`\nPublished zintro-sdk v${version}.`);
+  console.log(`\nzintro-sdk v${version} release complete (${selected.join(', ')}).`);
   console.log(`Docs:   https://doc.zintro.space/widget-sdk`);
-  console.log(`SPM:    ${REPO_HTTPS}`);
-  console.log(`npm:    https://www.npmjs.com/package/@zintro-space/capacitor-widget`);
-  console.log(`pub.dev: https://pub.dev/packages/zintro_widget`);
-  console.log(`Maven deployments: ${LINKS.mavenDeployments}`);
+  if (selected.includes('ios')) {
+    console.log(`SPM:    ${REPO_HTTPS} (tag v${version})`);
+  }
+  if (selected.includes('android')) {
+    console.log(`Maven:  ${MAVEN_COORDINATES}:${version} (PUBLISHING; track ${LINKS.mavenDeployments})`);
+  }
+  if (selected.includes('npm')) {
+    console.log(`npm:    https://www.npmjs.com/package/@zintro-space/capacitor-widget`);
+  }
+  if (selected.includes('flutter')) {
+    console.log(`pub.dev: https://pub.dev/packages/zintro_widget`);
+  }
 }
