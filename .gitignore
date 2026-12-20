@@ -16,6 +16,9 @@ local.properties
 node_modules/
 dist/
 
+# Local release secrets
+.env.release
+
 # Flutter
 .dart_tool/
 .flutter-plugins

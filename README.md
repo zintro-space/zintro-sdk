@@ -149,6 +149,23 @@ Environment for Maven Central: `MAVEN_CENTRAL_USERNAME`,
 `MAVEN_CENTRAL_PASSWORD`, `MAVEN_SIGNING_KEY`, `MAVEN_SIGNING_PASSWORD`
 (optionally `MAVEN_RELEASE_URL`).
 
+Local credentials can be saved in a gitignored `.env.release` at the repository
+root or inside `zintro-sdk/` (set `chmod 600`; existing shell environment wins):
+
+```sh
+MAVEN_CENTRAL_USERNAME=...
+MAVEN_CENTRAL_PASSWORD=...
+MAVEN_SIGNING_KEY="-----BEGIN PGP PRIVATE KEY BLOCK-----
+...
+-----END PGP PRIVATE KEY BLOCK-----"
+MAVEN_SIGNING_PASSWORD='passphrase'
+```
+
+`MAVEN_SIGNING_KEY` accepts real newlines or escaped `\n` sequences. Never
+commit this file; `MAVEN_CENTRAL_PASSWORD` is the Central Portal user token
+password, not your Sonatype login password, and differs from the GPG
+passphrase.
+
 Account setup links:
 
 - GitHub public repo: https://github.com/organizations/zintro-space/repositories/new (org `zintro-space`)

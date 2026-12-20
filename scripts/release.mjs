@@ -20,6 +20,12 @@ import { fileURLToPath } from 'node:url';
 const SDK_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_URL = 'https://github.com/zintro-space/zintro-sdk.git';
 const REPO_HTTPS = 'https://github.com/zintro-space/zintro-sdk';
+const envFile = [join(SDK_DIR, '.env.release'), resolve(SDK_DIR, '..', '.env.release')].find(
+  (filePath) => existsSync(filePath),
+);
+if (envFile) {
+  process.loadEnvFile(envFile);
+}
 
 const LINKS = {
   githubRepo: 'https://github.com/organizations/zintro-space/repositories/new',
@@ -280,7 +286,7 @@ const mavenEnv = () => {
     ...(home ? { JAVA_HOME: home } : {}),
     MAVEN_CENTRAL_USERNAME: process.env.MAVEN_CENTRAL_USERNAME,
     MAVEN_CENTRAL_PASSWORD: process.env.MAVEN_CENTRAL_PASSWORD,
-    MAVEN_SIGNING_KEY: process.env.MAVEN_SIGNING_KEY,
+    MAVEN_SIGNING_KEY: process.env.MAVEN_SIGNING_KEY?.replaceAll('\\n', '\n'),
     MAVEN_SIGNING_PASSWORD: process.env.MAVEN_SIGNING_PASSWORD,
     MAVEN_RELEASE_URL: process.env.MAVEN_RELEASE_URL,
   };
