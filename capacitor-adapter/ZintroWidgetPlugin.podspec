@@ -14,8 +14,6 @@ Pod::Spec.new do |s|
   s.source_files = 'ios/Sources/**/*.swift'
   s.ios.deployment_target = '16.0'
   s.dependency 'Capacitor'
-  # The host Podfile must also add:
-  #   pod 'ZintroWidgetKit', :path => 'path/to/zintro-sdk/ios'
-  s.dependency 'ZintroWidgetKit'
+  s.dependency 'ZintroWidgetKit', package['version']
   s.swift_version = '5.9'
 end

@@ -124,6 +124,42 @@ covers this marker.
 The SDK packages in this directory are MIT-licensed and intended for public
 distribution. See [LICENSE](LICENSE).
 
+## Releasing
+
+From the main repository (or from this SDK repository with
+`npm run d:sdk`):
+
+```sh
+npm run d:sdk -- --dry-run   # show the plan without changing or publishing
+npm run d:sdk                # commit/tag/push zintro-sdk, then publish all packages
+```
+
+Targets publish in dependency order: iOS Swift Package Manager (Git tag; no
+registry push), Android Maven Central AAR, Capacitor npm package, Flutter
+pub.dev package. Use `--only ios,android,npm,flutter` to publish a subset,
+`--version x.y.z` to bump the version in `VERSION` and every manifest, and
+`--skip-git` when the tag is already pushed.
+
+CocoaPods Trunk became read-only for new pods on December 2, 2026
+(https://blog.cocoapods.org/CocoaPods-Specs-Repo/). Public iOS distribution uses
+Swift Package Manager at the pushed Git tag; the podspecs remain in this
+repository for local `Podfile` installs and custom Specs repos only.
+
+Environment for Maven Central: `MAVEN_CENTRAL_USERNAME`,
+`MAVEN_CENTRAL_PASSWORD`, `MAVEN_SIGNING_KEY`, `MAVEN_SIGNING_PASSWORD`
+(optionally `MAVEN_RELEASE_URL`).
+
+Account setup links:
+
+- GitHub public repo: https://github.com/organizations/zintro-space/repositories/new (org `zintro-space`)
+- npm account/token: https://www.npmjs.com/settings/~/tokens and org
+  `@zintro-space` https://www.npmjs.com/org/create
+- Maven Central (namespace `space.zintro`): https://central.sonatype.com/ and
+  https://central.sonatype.com/publishing/namespaces ; GPG key:
+  https://central.sonatype.org/publish/requirements/gpg/
+- pub.dev verified publisher: https://pub.dev/publishers and
+  https://dart.dev/tools/pub/publishing
+
 ## Security posture
 
 - The native bridge only forwards an allow-list of widget message types and

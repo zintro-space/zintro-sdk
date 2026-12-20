@@ -10,8 +10,6 @@ Pod::Spec.new do |s|
   s.source_files = 'Classes/**/*'
   s.ios.deployment_target = '15.0'
   s.dependency 'Flutter'
-  # The host Podfile must also add:
-  #   pod 'ZintroWidgetKit', :path => 'path/to/zintro-sdk/ios'
-  s.dependency 'ZintroWidgetKit'
+  s.dependency 'ZintroWidgetKit', s.version.to_s
   s.swift_version = '5.9'
 end

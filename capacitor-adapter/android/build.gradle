@@ -41,9 +41,8 @@ repositories {
 
 dependencies {
     implementation project(':capacitor-android')
-    // The native widget SDK. In a published setup this becomes an AAR
-    // coordinate (space.zintro:zintro-widget).
-    implementation project(':zintro-widget')
+    // The native widget SDK published on Maven Central.
+    implementation 'space.zintro:zintro-widget:1.0.0'
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     testImplementation "junit:junit:$junitVersion"
 }

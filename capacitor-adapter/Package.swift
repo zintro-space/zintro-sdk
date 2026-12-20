@@ -9,16 +9,14 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/ionic-team/capacitor.git", exact: "9.2.0"),
-        // Sibling package in this repository. A published plugin would pin the
-        // ZintroWidgetKit package by URL/version instead.
-        .package(path: "../ios"),
+        .package(url: "https://github.com/zintro-space/zintro-sdk.git", from: "1.0.0"),
     ],
     targets: [
         .target(
             name: "ZintroWidgetPlugin",
             dependencies: [
                 .product(name: "Capacitor", package: "capacitor"),
-                .product(name: "ZintroWidgetKit", package: "ios"),
+                .product(name: "ZintroWidgetKit", package: "zintro-sdk"),
             ],
             path: "ios/Sources/ZintroWidgetPlugin"
         ),

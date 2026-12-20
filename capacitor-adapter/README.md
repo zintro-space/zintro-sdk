@@ -1,4 +1,4 @@
-# @zintro/capacitor-widget
+# @zintro-space/capacitor-widget
 
 Capacitor adapter for the native ZinTro widget SDK.
 
@@ -7,7 +7,7 @@ Documentation: [doc.zintro.space/widget-sdk](https://doc.zintro.space/widget-sdk
 ## API
 
 ```ts
-import { ZintroWidget } from '@zintro/capacitor-widget'
+import { ZintroWidget } from '@zintro-space/capacitor-widget'
 
 const listener = await ZintroWidget.addListener('widgetEvent', (event) => {
   console.log(event.type, event.publicId)
@@ -40,39 +40,40 @@ resizes with the keyboard, so the composer is never covered.
 JavaScript package:
 
 ```sh
-npm install /path/to/zintro-sdk/capacitor-adapter
+npm install @zintro-space/capacitor-widget
 npx cap sync
 ```
+
+For a local checkout: `npm install /path/to/zintro-sdk/capacitor-adapter`.
 
 ### iOS
 
 Capacitor 9 resolves iOS plugins with Swift Package Manager or CocoaPods.
+Swift Package Manager is recommended (CocoaPods Trunk is read-only for new
+pods).
 
-- CocoaPods (works with the monorepo paths): in the app `Podfile`, add
+- SPM: the plugin package resolves `ZintroWidgetKit` from
+  `https://github.com/zintro-space/zintro-sdk.git` at version `1.0.0`.
+
+- CocoaPods (local podspec paths only): in the app `Podfile`, add
 
   ```ruby
-  pod 'ZintroWidgetCore', :path => 'path/to/zintro-sdk/ios'
-  pod 'ZintroWidgetKit', :path => 'path/to/zintro-sdk/ios'
+  pod 'ZintroWidgetCore', :path => 'path/to/zintro-sdk'
+  pod 'ZintroWidgetKit', :path => 'path/to/zintro-sdk'
   pod 'ZintroWidgetPlugin', :path => 'path/to/zintro-sdk/capacitor-adapter'
   ```
 
-- SPM: when `ZintroWidgetKit` is published, point the plugin dependency at
-  its repository URL instead of the local `../ios` path.
-
 ### Android
 
-Add both modules to the app project:
+The plugin resolves `space.zintro:zintro-widget:1.0.0` from Maven Central
+(`mavenCentral()` in the app repositories). If linking the local plugin source
+manually, add the plugin module only:
 
 ```kotlin
 // settings.gradle.kts
-include(":zintro-widget")
-project(":zintro-widget").projectDir = file("path/to/zintro-sdk/android/zintro-widget")
 include(":capacitor-widget")
 project(":capacitor-widget").projectDir = file("path/to/zintro-sdk/capacitor-adapter/android")
 ```
-
-`capacitor-widget/android/build.gradle` already depends on
-`project(':zintro-widget')` and `project(':capacitor-android')`.
 
 ## Web
 

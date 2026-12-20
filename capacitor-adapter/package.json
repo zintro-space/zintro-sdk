@@ -1,5 +1,5 @@
 {
-  "name": "@zintro/capacitor-widget",
+  "name": "@zintro-space/capacitor-widget",
   "version": "1.0.0",
   "description": "Capacitor adapter for the ZinTro support widget.",
   "type": "module",
@@ -31,11 +31,11 @@
   "homepage": "https://doc.zintro.space/widget-sdk",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/zintro-camp/zintro-sdk.git",
+    "url": "git+https://github.com/zintro-space/zintro-sdk.git",
     "directory": "capacitor-adapter"
   },
   "bugs": {
-    "url": "https://github.com/zintro-camp/zintro-sdk/issues"
+    "url": "https://github.com/zintro-space/zintro-sdk/issues"
   },
   "scripts": {
     "build": "tsc",

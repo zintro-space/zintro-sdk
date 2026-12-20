@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "zintro-widget-sdk"
+rootProject.name = "zintro-sdk"
 include(":zintro-widget")

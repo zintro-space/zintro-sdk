@@ -1,0 +1,8 @@
+{
+  "name": "zintro-sdk-workspace",
+  "private": true,
+  "description": "Workspace scripts for releasing the ZinTro widget SDK packages.",
+  "scripts": {
+    "d:sdk": "node scripts/release.mjs"
+  }
+}

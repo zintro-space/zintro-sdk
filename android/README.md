@@ -6,7 +6,14 @@ Documentation: [doc.zintro.space/widget-sdk](https://doc.zintro.space/widget-sdk
 
 ## Install
 
-Include the module in your app:
+From Maven Central (`mavenCentral()` in the app repositories):
+
+```kotlin
+// app/build.gradle.kts
+implementation("space.zintro:zintro-widget:1.0.0")
+```
+
+Or include the module from a checkout:
 
 ```kotlin
 // settings.gradle.kts
@@ -18,8 +25,6 @@ project(":zintro-widget").projectDir = file("path/to/zintro-sdk/android/zintro-w
 // app/build.gradle.kts
 implementation(project(":zintro-widget"))
 ```
-
-A published build can ship the AAR instead (`space.zintro:zintro-widget`).
 
 ## Usage
 

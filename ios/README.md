@@ -9,15 +9,18 @@ Documentation: [doc.zintro.space/widget-sdk](https://doc.zintro.space/widget-sdk
 Swift Package Manager:
 
 ```swift
-.package(path: "path/to/zintro-sdk/ios")
+.package(url: "https://github.com/zintro-space/zintro-sdk.git", from: "1.0.0")
+// or a local checkout:
+// .package(path: "path/to/zintro-sdk")
 ```
 
 ```swift
 import ZintroWidgetKit
 ```
 
-CocoaPods: `pod 'ZintroWidgetCore', :path => 'path/to/zintro-sdk/ios'` and
-`pod 'ZintroWidgetKit', :path => 'path/to/zintro-sdk/ios'`.
+CocoaPods (local podspecs only; Trunk is read-only for new pods):
+`pod 'ZintroWidgetCore', :path => 'path/to/zintro-sdk'` and
+`pod 'ZintroWidgetKit', :path => 'path/to/zintro-sdk'`.
 
 ## Usage
 

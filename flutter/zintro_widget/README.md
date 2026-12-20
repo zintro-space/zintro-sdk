@@ -39,28 +39,32 @@ the keyboard, so the composer stays above the keypad.
 
 ```yaml
 dependencies:
+  zintro_widget: ^1.0.0
+```
+
+For a local checkout:
+
+```yaml
+dependencies:
   zintro_widget:
     path: /path/to/zintro-sdk/flutter/zintro_widget
 ```
 
 ### iOS
 
-In the app `Podfile`:
+CocoaPods Trunk is read-only for new pods, so add the SDK's local podspecs in
+the app `Podfile`:
 
 ```ruby
-pod 'ZintroWidgetCore', :path => 'path/to/zintro-sdk/ios'
-pod 'ZintroWidgetKit', :path => 'path/to/zintro-sdk/ios'
+pod 'ZintroWidgetCore', :path => 'path/to/zintro-sdk'
+pod 'ZintroWidgetKit', :path => 'path/to/zintro-sdk'
 ```
 
 ### Android
 
-```kotlin
-// settings.gradle.kts
-include(":zintro-widget")
-project(":zintro-widget").projectDir = file("path/to/zintro-sdk/android/zintro-widget")
-```
-
-The plugin module depends on `project(':zintro-widget')`.
+The plugin resolves `space.zintro:zintro-widget:1.0.0` from Maven Central
+(ensure the app repositories include `mavenCentral()`). No manual module
+include is needed.
 
 ## Verification status
 
