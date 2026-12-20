@@ -1,0 +1,26 @@
+# Swift
+.build/
+.swiftpm/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+
+# Android
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+
+# Node
+node_modules/
+dist/
+
+# Flutter
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+
+# macOS
+.DS_Store

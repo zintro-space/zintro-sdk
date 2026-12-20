@@ -1,0 +1,60 @@
+{
+  "name": "@zintro/capacitor-widget",
+  "version": "1.0.0",
+  "description": "Capacitor adapter for the ZinTro support widget.",
+  "type": "module",
+  "main": "dist/esm/index.js",
+  "module": "dist/esm/index.js",
+  "types": "dist/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/esm/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "default": "./dist/esm/index.js"
+    }
+  },
+  "files": [
+    "android/src/main/",
+    "android/build.gradle",
+    "android/proguard-rules.pro",
+    "dist/",
+    "ios/Sources",
+    "Package.swift",
+    "ZintroWidgetPlugin.podspec",
+    "LICENSE",
+    "src/"
+  ],
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "homepage": "https://doc.zintro.space/widget-sdk",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zintro-camp/zintro-sdk.git",
+    "directory": "capacitor-adapter"
+  },
+  "bugs": {
+    "url": "https://github.com/zintro-camp/zintro-sdk/issues"
+  },
+  "scripts": {
+    "build": "tsc",
+    "verify": "tsc --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "peerDependencies": {
+    "@capacitor/core": ">=9.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/core": "^9.2.0",
+    "typescript": "^5.9.3"
+  },
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    },
+    "android": {
+      "src": "android"
+    }
+  }
+}

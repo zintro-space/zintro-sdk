@@ -1,0 +1,318 @@
+#if canImport(UIKit)
+import UIKit
+import WebKit
+import ZintroWidgetCore
+
+/// Hosts the web widget in a WKWebView sized above the keyboard.
+///
+/// The WebView's bottom is pinned to `keyboardLayoutGuide.top`, so the CSS
+/// viewport itself shrinks when the keyboard opens. The widget's `100dvh`
+/// layout then reflows and the composer stays visible without any
+/// `visualViewport` guessing or width changes.
+@MainActor
+public final class ZintroWidgetWebView: UIView {
+    public let webView: WKWebView
+    public let configuration: ZintroWidgetConfiguration
+
+    /// Called for every allow-listed widget event.
+    public var onEvent: ((ZintroWidgetEvent) -> Void)?
+    /// Called for links that must leave the widget.
+    public var onExternalLink: ((URL) -> Void)?
+
+    private let bridge: ZintroWidgetBridgeCoordinator
+    private var isReady = false
+    private var pendingCommands: [ZintroWidgetCommand] = []
+    private var didLoad = false
+    private var didTearDown = false
+
+    /// Opt-in for `getUserMedia({ video })`. The widget only records audio
+    /// (voice notes/calls), and granting camera would require the host app to
+    /// ship `NSCameraUsageDescription`; off by default to avoid a crash.
+    public var allowCamera = false
+
+    public init(
+        configuration: ZintroWidgetConfiguration,
+        dataStore: WKWebsiteDataStore? = nil
+    ) {
+        self.configuration = configuration
+
+        let bridge = ZintroWidgetBridgeCoordinator()
+        let webConfiguration = WKWebViewConfiguration()
+        webConfiguration.websiteDataStore = dataStore ?? .default()
+        webConfiguration.defaultWebpagePreferences.allowsContentJavaScript = true
+        webConfiguration.allowsInlineMediaPlayback = true
+        webConfiguration.mediaTypesRequiringUserActionForPlayback = []
+        webConfiguration.applicationNameForUserAgent =
+            "ZintroWidgetKit/\(ZintroWidgetBridge.scriptVersion)"
+        webConfiguration.userContentController.add(
+            bridge,
+            name: ZintroWidgetBridge.messageHandlerName
+        )
+        webConfiguration.userContentController.addUserScript(
+            WKUserScript(
+                source: ZintroWidgetBridge.documentStartScript(),
+                injectionTime: .atDocumentStart,
+                forMainFrameOnly: true
+            )
+        )
+
+        self.bridge = bridge
+        self.webView = WKWebView(frame: .zero, configuration: webConfiguration)
+        super.init(frame: .zero)
+
+        bridge.onEvent = { [weak self] event in
+            self?.handle(event)
+        }
+
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.allowsBackForwardNavigationGestures = false
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.scrollView.keyboardDismissMode = .interactive
+        webView.scrollView.alwaysBounceVertical = false
+        webView.scrollView.bounces = false
+        if #available(iOS 16.4, *) {
+            #if DEBUG
+            webView.isInspectable = true
+            #endif
+        }
+        addSubview(webView)
+
+        NSLayoutConstraint.activate([
+            webView.topAnchor.constraint(equalTo: topAnchor),
+            webView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            // Available since iOS 15: the guide tracks the keyboard, and when
+            // it is hidden it sits at the bottom safe area.
+            webView.bottomAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    /// Loads the widget once. Repeated calls are ignored.
+    public func load() {
+        guard !didLoad else { return }
+        guard let url = ZintroWidgetURL.make(configuration) else { return }
+        didLoad = true
+        webView.load(URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 60))
+    }
+
+    public func reload() {
+        resetBridgeState()
+        webView.reload()
+    }
+
+    /// Queues commands until the widget reports `ready`, so a caller cannot
+    /// race the page's listener registration.
+    public func send(_ command: ZintroWidgetCommand) {
+        guard isReady else {
+            pendingCommands.append(command)
+            return
+        }
+        evaluate(command)
+    }
+
+    public func tearDown() {
+        guard !didTearDown else { return }
+        didTearDown = true
+        webView.stopLoading()
+        webView.configuration.userContentController.removeScriptMessageHandler(
+            forName: ZintroWidgetBridge.messageHandlerName
+        )
+        webView.navigationDelegate = nil
+        webView.uiDelegate = nil
+        bridge.onEvent = nil
+        pendingCommands.removeAll()
+        webView.removeFromSuperview()
+    }
+
+    /// A new document has started loading: it has not sent `ready` yet, so
+    /// commands must queue again until it does.
+    private func resetBridgeState() {
+        isReady = false
+    }
+
+    private func handle(_ event: ZintroWidgetEvent) {
+        if event == .ready {
+            isReady = true
+            let queued = pendingCommands
+            pendingCommands.removeAll()
+            queued.forEach(evaluate)
+        }
+        onEvent?(event)
+    }
+
+    private func evaluate(_ command: ZintroWidgetCommand) {
+        guard let script = ZintroWidgetJavaScript.command(command) else { return }
+        webView.evaluateJavaScript(script, completionHandler: nil)
+    }
+}
+
+// MARK: - Navigation policy
+
+extension ZintroWidgetWebView: WKNavigationDelegate {
+    public func webView(
+        _ webView: WKWebView,
+        didStartProvisionalNavigation navigation: WKNavigation?
+    ) {
+        resetBridgeState()
+    }
+
+    public func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+        guard let url = navigationAction.request.url else {
+            decisionHandler(.allow)
+            return
+        }
+
+        // Non-web schemes (mailto:, tel:, custom apps) always leave the widget.
+        let scheme = url.scheme?.lowercased() ?? ""
+        guard scheme == "https" || scheme == "http" else {
+            if scheme != "about" && scheme != "data" && scheme != "blob" {
+                openExternal(url)
+                decisionHandler(.cancel)
+                return
+            }
+            decisionHandler(.allow)
+            return
+        }
+
+        let targetFrame = navigationAction.targetFrame
+        let isMainFrame = targetFrame?.isMainFrame ?? true
+        let trusted = ZintroWidgetURL.isTrustedHost(url, configuration: configuration)
+
+        // A clicked link to another site is a normal browser action.
+        if isMainFrame,
+           navigationAction.navigationType == .linkActivated,
+           !trusted {
+            openExternal(url)
+            decisionHandler(.cancel)
+            return
+        }
+
+        // window.open without a target frame: trusted flows stay in the same
+        // WebView, everything else leaves. (When WKUIDelegate returns nil for
+        // createWebViewWith, WebKit cancels before this branch is reached; the
+        // delegate below performs the same hand-off.)
+        if targetFrame == nil {
+            if trusted {
+                webView.load(URLRequest(url: url))
+            } else {
+                openExternal(url)
+            }
+            decisionHandler(.cancel)
+            return
+        }
+
+        decisionHandler(.allow)
+    }
+
+    /// Falls back to the system browser so a link is never silently dropped
+    /// when the host did not install an `onExternalLink` handler.
+    private func openExternal(_ url: URL) {
+        if let onExternalLink {
+            onExternalLink(url)
+        } else {
+            UIApplication.shared.open(url)
+        }
+    }
+}
+
+// MARK: - UI policy
+
+extension ZintroWidgetWebView: WKUIDelegate {
+    public func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        // WebKit calls this for `target=_blank`/`window.open`. Trusted hosts
+        // keep loading in the same WebView; everything else opens outside.
+        if let url = navigationAction.request.url {
+            if ZintroWidgetURL.isTrustedHost(url, configuration: self.configuration) {
+                webView.load(URLRequest(url: url))
+            } else {
+                openExternal(url)
+            }
+        }
+        return nil
+    }
+
+    public func webView(
+        _ webView: WKWebView,
+        requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo,
+        type: WKMediaCaptureType,
+        decisionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
+        let sameHost =
+            origin.host.lowercased() == configuration.widgetOrigin.host?.lowercased()
+            && origin.protocol.lowercased() == configuration.widgetOrigin.scheme?.lowercased()
+        guard sameHost else {
+            decisionHandler(.deny)
+            return
+        }
+        // Voice notes/calls only request audio. Camera would need the host app
+        // to ship NSCameraUsageDescription and opt in, otherwise WebKit aborts.
+        switch type {
+        case .microphone:
+            decisionHandler(.grant)
+        case .camera, .cameraAndMicrophone:
+            decisionHandler(allowCamera ? .grant : .deny)
+        @unknown default:
+            decisionHandler(.deny)
+        }
+    }
+
+    public func webView(
+        _ webView: WKWebView,
+        runJavaScriptAlertPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping () -> Void
+    ) {
+        guard let presenter = parentViewController else {
+            completionHandler()
+            return
+        }
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
+        presenter.present(alert, animated: true)
+    }
+
+    public func webView(
+        _ webView: WKWebView,
+        runJavaScriptConfirmPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping (Bool) -> Void
+    ) {
+        guard let presenter = parentViewController else {
+            completionHandler(false)
+            return
+        }
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(false) })
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
+        presenter.present(alert, animated: true)
+    }
+}
+
+private extension UIView {
+    var parentViewController: UIViewController? {
+        var responder: UIResponder? = self
+        while let current = responder {
+            if let controller = current as? UIViewController { return controller }
+            responder = current.next
+        }
+        return nil
+    }
+}
+#endif

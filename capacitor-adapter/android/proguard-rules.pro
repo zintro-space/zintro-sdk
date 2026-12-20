@@ -1,0 +1,1 @@
+-keep class space.zintro.capacitor.widget.ZintroWidgetPlugin { *; }

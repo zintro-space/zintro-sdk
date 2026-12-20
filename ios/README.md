@@ -1,0 +1,89 @@
+# ZintroWidgetKit (iOS)
+
+Native host for the ZinTro support widget. Swift 5.9+, iOS 15+.
+
+Documentation: [doc.zintro.space/widget-sdk](https://doc.zintro.space/widget-sdk)
+
+## Install
+
+Swift Package Manager:
+
+```swift
+.package(path: "path/to/zintro-sdk/ios")
+```
+
+```swift
+import ZintroWidgetKit
+```
+
+CocoaPods: `pod 'ZintroWidgetCore', :path => 'path/to/zintro-sdk/ios'` and
+`pod 'ZintroWidgetKit', :path => 'path/to/zintro-sdk/ios'`.
+
+## Usage
+
+```swift
+let configuration = try ZintroWidgetConfiguration(
+    publicId: "your-widget-id",
+    siteOrigin: "https://your-app.example",
+    prefill: ["email": "visitor@example.com", "name": "Ada"],
+    pagePath: "/support"
+)
+
+let controller = ZintroWidgetPresenter.present(
+    from: viewController,
+    configuration: configuration,
+    style: .sheet
+) { event in
+    switch event {
+    case .ready: break
+    case .minimize: break
+    case .maximize: break
+    case .configForbidden(let publicId): break
+    }
+}
+```
+
+Present it yourself if you need custom detents:
+
+```swift
+let controller = ZintroWidgetViewController(configuration: configuration)
+controller.onEvent = { event in /* ... */ }
+present(controller, animated: true)
+```
+
+## What the SDK handles
+
+- WKWebView lifecycle and the widget page URL.
+- Keyboard-safe layout: the WebView is pinned to `keyboardLayoutGuide.top`
+  (iOS 15+), so the CSS viewport shrinks with the keyboard and the composer
+  stays visible. `contentInsetAdjustmentBehavior` stays `.never`.
+- Sheet presentation with the panel's 26pt corner radius, medium/large detents,
+  and minimize/maximize messages.
+- Host bridge (ready/open/prefill/minimize/maximize/config-forbidden).
+- External links open in the system browser; widget/API hosts stay in the
+  WebView; nested frames such as Turnstile are never blocked.
+- Microphone capture is granted only to the widget origin.
+
+## Defaults
+
+`widgetOrigin` defaults to `https://zintro.space`; `apiOrigin` defaults to
+`https://api.zintro.space` for that host (otherwise the widget origin); and
+`siteOrigin` defaults to `https://localhost`, which the API allow-lists for
+native hosts. Pass `apiOrigin`/`siteOrigin` only for custom deployments.
+
+## Info.plist
+
+Add `NSMicrophoneUsageDescription` if you use voice notes or calls. Camera
+capture is denied unless the host opts in with `allowCamera = true` and ships
+`NSCameraUsageDescription`.
+
+Local HTTP widget origins need an App Transport Security exception in the host
+app; production uses HTTPS.
+
+## Verify
+
+```sh
+swift test                                          # core, runs on macOS
+xcodebuild test -scheme ZintroWidgetKit-Package \
+  -destination 'platform=iOS Simulator,name=iPhone 16 Pro'  # core + kit tests
+```

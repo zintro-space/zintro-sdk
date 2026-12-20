@@ -1,0 +1,89 @@
+# zintro-widget (Android)
+
+Native host for the ZinTro support widget. Kotlin, `minSdk 24`, `compileSdk 36`.
+
+Documentation: [doc.zintro.space/widget-sdk](https://doc.zintro.space/widget-sdk)
+
+## Install
+
+Include the module in your app:
+
+```kotlin
+// settings.gradle.kts
+include(":zintro-widget")
+project(":zintro-widget").projectDir = file("path/to/zintro-sdk/android/zintro-widget")
+```
+
+```kotlin
+// app/build.gradle.kts
+implementation(project(":zintro-widget"))
+```
+
+A published build can ship the AAR instead (`space.zintro:zintro-widget`).
+
+## Usage
+
+Full-screen host (handles edge-to-edge and the IME inset for you):
+
+```kotlin
+val configuration = ZintroWidgetConfiguration(
+    publicId = "your-widget-id",
+    siteOrigin = "https://your-app.example",
+    prefill = mapOf("email" to "visitor@example.com"),
+)
+startActivity(ZintroWidgetActivity.intent(context, configuration))
+```
+
+Embedded view:
+
+```kotlin
+val view = ZintroWidgetView(context)
+view.onEvent = { event -> /* ready, minimize, maximize, configForbidden */ }
+view.load(configuration)
+```
+
+If you embed the view, make your activity edge-to-edge and keep
+`android:windowSoftInputMode="adjustResize"`:
+
+```kotlin
+WindowCompat.setDecorFitsSystemWindows(window, false)
+```
+
+Then set `view.applyImeInsets = true` (default) and
+`view.applySystemBarInsets = true` when the view owns the whole window.
+The WebView receives the IME inset as bottom padding, so the CSS viewport
+shrinks with the keyboard and the composer stays above it. Width is never
+changed.
+
+By default the view sends the configuration prefill and `open` as soon as the
+page reports `ready`; set `view.autoHandshake = false` to drive that
+handshake yourself with `view.send(...)`. Commands sent before `ready` queue,
+including across page reloads.
+
+## Defaults
+
+`widgetOrigin` defaults to `https://zintro.space`; `apiOrigin` defaults to
+`https://api.zintro.space` for that host (otherwise the widget origin); and
+`siteOrigin` defaults to `https://localhost`, which the API allow-lists for
+native hosts (Capacitor's Android bridge falls back to the same value).
+
+## Permissions
+
+- `INTERNET` is declared by the library.
+- Voice notes/calls need `RECORD_AUDIO` declared and granted by the host app;
+  the SDK grants the WebView request only when the app already holds it.
+- Local HTTP widget origins need `android:usesCleartextTraffic="true"` (debug
+  only); production uses HTTPS.
+
+## File inputs
+
+`ZintroWidgetActivity` wires the system picker through the modern activity
+result API. Embedded hosts can provide `view.onFileChooser` or forward
+`onActivityResult`.
+
+## Verify
+
+```sh
+./gradlew :zintro-widget:testDebugUnitTest
+./gradlew :zintro-widget:lintDebug
+```

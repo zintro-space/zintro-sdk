@@ -1,0 +1,94 @@
+package space.zintro.widget
+
+import java.net.URI
+
+/**
+ * Everything a native host needs to render the ZinTro support widget.
+ *
+ * The widget UI stays in the web bundle; this type only carries the values the
+ * web page already reads from its URL and from host messages.
+ */
+data class ZintroWidgetConfiguration(
+    val publicId: String,
+    val widgetOrigin: String = DEFAULT_WIDGET_ORIGIN,
+    val apiOrigin: String? = null,
+    val siteOrigin: String = DEFAULT_SITE_ORIGIN,
+    val hidePrefill: Boolean = false,
+    val prefill: Map<String, String> = emptyMap(),
+    val pagePath: String? = null,
+    val themeColor: String? = null,
+    val themeColorEnd: String? = null,
+) {
+    init {
+        require(publicId.isNotBlank()) { "publicId must not be blank" }
+        require(publicId.length <= MAXIMUM_PUBLIC_ID_LENGTH) { "publicId is too long" }
+        require(isWebOrigin(widgetOrigin)) { "widgetOrigin must be an http(s) origin" }
+        require(apiOrigin == null || isWebOrigin(apiOrigin)) { "apiOrigin must be an http(s) origin" }
+        require(siteOrigin.length <= MAXIMUM_SITE_ORIGIN_LENGTH) { "siteOrigin is too long" }
+    }
+
+    val normalizedPublicId: String get() = publicId.trim()
+
+    /**
+     * Always set: an explicit value, the production API, or the widget origin.
+     * Mirrors the web loader: zintro.space talks to api.zintro.space, every
+     * other deployment (self-hosted, LAN dev) is single-origin.
+     */
+    val resolvedApiOrigin: String
+        get() = (apiOrigin ?: defaultApiOriginFor(widgetOrigin)).trimEnd('/')
+
+    /** Prefill reaches the chat transcript, so keep it small and non-empty. */
+    val normalizedPrefill: Map<String, String>
+        get() = buildMap {
+            for ((key, value) in prefill) {
+                val trimmedKey = key.trim()
+                val trimmedValue = value.trim()
+                if (trimmedKey.isEmpty() || trimmedValue.isEmpty()) continue
+                if (trimmedKey.length > MAXIMUM_PREFILL_KEY_LENGTH) continue
+                if (trimmedValue.length > MAXIMUM_PREFILL_VALUE_LENGTH) continue
+                if (size >= MAXIMUM_PREFILL_ENTRIES) break
+                put(trimmedKey, trimmedValue)
+            }
+        }
+
+    val normalizedPagePath: String?
+        get() = pagePath?.trim()?.take(MAXIMUM_PAGE_PATH_LENGTH)?.takeIf { it.isNotEmpty() }
+
+    companion object {
+        const val DEFAULT_WIDGET_ORIGIN = "https://zintro.space"
+        const val DEFAULT_API_ORIGIN = "https://api.zintro.space"
+
+        /**
+         * Native hosts have no web page origin. The API allows these loopback
+         * origins for every tenant (see app/Toolkit/Widget/widgetOrigins.ts).
+         */
+        const val DEFAULT_SITE_ORIGIN = "https://localhost"
+        const val MAXIMUM_PUBLIC_ID_LENGTH = 256
+        const val MAXIMUM_SITE_ORIGIN_LENGTH = 2048
+        const val MAXIMUM_PREFILL_ENTRIES = 32
+        const val MAXIMUM_PREFILL_KEY_LENGTH = 64
+        const val MAXIMUM_PREFILL_VALUE_LENGTH = 500
+        const val MAXIMUM_PAGE_PATH_LENGTH = 300
+
+        /** Scheme + host + optional port only: no credentials, path or query. */
+        fun isWebOrigin(value: String): Boolean {
+            val uri = runCatching { URI(value.trim()) }.getOrNull() ?: return false
+            val scheme = uri.scheme?.lowercase()
+            if (scheme != "https" && scheme != "http") return false
+            if (uri.host.isNullOrEmpty()) return false
+            if (uri.userInfo != null) return false
+            if (uri.query != null || uri.fragment != null) return false
+            val path = uri.path.orEmpty()
+            return path.isEmpty() || path == "/"
+        }
+
+        fun defaultApiOriginFor(widgetOrigin: String): String {
+            val host = runCatching { URI(widgetOrigin.trim()).host }.getOrNull()?.lowercase()
+            return if (host == "zintro.space" || host == "www.zintro.space") {
+                DEFAULT_API_ORIGIN
+            } else {
+                widgetOrigin.trim().trimEnd('/')
+            }
+        }
+    }
+}

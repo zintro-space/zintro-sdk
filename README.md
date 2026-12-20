@@ -1,0 +1,138 @@
+# ZinTro Widget SDK
+
+Native hosts for the ZinTro support widget on iOS and Android, plus adapters for
+the frameworks we ship (Capacitor, Flutter, and a plain Swift/Kotlin API for any
+other host).
+
+Documentation: [doc.zintro.space/widget-sdk](https://doc.zintro.space/widget-sdk).
+
+## Why the UI stays on the web
+
+The widget is a large, fast-moving product surface (chat, attachments, voice
+notes, calls, Turnstile, conversation history, tenant theming). Re-implementing
+it natively would drift from the web design and double every feature. The SDKs
+therefore own everything the web page cannot own by itself:
+
+- the native WebView and its process lifecycle,
+- keyboard/IME inset handling (the composer always sits above the keypad),
+- presentation (sheet, full screen, minimize/maximize),
+- safe-area and rotation handling,
+- the host bridge (ready/open/prefill/minimize/maximize/config-forbidden),
+- external-link and media-capture policy.
+
+The UI is loaded from the same `/widget/:publicId` page as the browser embed, so
+the native widget is pixel-identical to the current design by construction.
+
+## Layout
+
+```text
+sdk/
+  ios/                Swift package: ZintroWidgetCore (pure Swift) + ZintroWidgetKit (UIKit)
+  android/            Gradle library: space.zintro.widget
+  capacitor-adapter/  Capacitor plugin wrapping the native SDKs
+  flutter/            Flutter plugin wrapping the native SDKs
+  scripts/            Bridge parity check
+```
+
+## Keyboard strategy
+
+The old web-only workaround shrank the iframe from `visualViewport` events.
+That is fragile inside WKWebView/Android WebView because the viewport signal
+arrives late and differs per platform. The native SDKs instead resize the
+WebView itself:
+
+- **iOS**: the WKWebView's bottom is constrained to `keyboardLayoutGuide.top`.
+  The CSS viewport shrinks with the keyboard, so `100dvh`, `env(safe-area-*)`
+  and the composer all reflow in the same frame. `contentInsetAdjustmentBehavior`
+  is `.never` so WebKit does not add a second keyboard inset.
+- **Android**: the WebView receives the IME inset (`WindowInsetsCompat.Type.ime`)
+  as bottom padding while the activity is edge-to-edge, with an inset-animation
+  callback so the resize follows the keyboard animation. No width, left or
+  right value is ever touched.
+
+## Host bridge
+
+See [PROTOCOL.md](PROTOCOL.md). The page keeps its existing `postMessage`
+contract; the SDK injects a small document-start shim that forwards host-bound
+messages to native and delivers native commands back as a `MessageEvent` whose
+`source` is `window.parent` and whose `origin` is the `origin` query value the
+SDK supplied. The origin check is not weakened.
+
+One small web change is required and is already in `zintro-front/src/views/WidgetView.vue`:
+a native host is a top-level WKWebView/Android WebView, so `window.parent === window`.
+The page now treats itself as embedded when the SDK's document-start shim set
+`window.__zintroNativeBridgeInstalled`, which lets `postToHost` emit
+`ready`/`minimize`/`maximize`/`config-forbidden` while keeping `onHostMessage`'s
+`source`/`origin` checks intact. `zintro-front/tests/widgetBootstrap.test.ts`
+covers this marker.
+
+## Defaults
+
+| Option         | Default                                                                                                           | Notes                                                                                                            |
+| -------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `widgetOrigin` | `https://zintro.space`                                                                                            | http(s) origin, no path                                                                                          |
+| `apiOrigin`    | `https://api.zintro.space` when the widget host is `zintro.space`/`www.zintro.space`, otherwise the widget origin | Always sent as `api_origin` (mirrors `widget.js`)                                                                |
+| `siteOrigin`   | `https://localhost`                                                                                               | Sent as `origin`; the API allow-lists the native loopback origins. Capacitor iOS passes `capacitor://localhost`. |
+
+## Support matrix
+
+| Host                  | iOS     | Android | Notes                    |
+| --------------------- | ------- | ------- | ------------------------ |
+| Swift / UIKit         | yes     | -       | `ZintroWidgetKit`        |
+| Kotlin / Android View | -       | yes     | `space.zintro.widget`    |
+| Capacitor             | plugin  | plugin  | thin adapter             |
+| Flutter               | plugin  | plugin  | thin adapter             |
+| React Native          | planned | planned | use the native view APIs |
+
+## Verification
+
+| Part                 | Check                                                           | Status                               |
+| -------------------- | --------------------------------------------------------------- | ------------------------------------ |
+| iOS core             | `swift test` (29 tests)                                         | passing                              |
+| iOS UIKit            | `xcodebuild -scheme ZintroWidgetKit-Package test` (simulator)   | 7 kit tests passing                  |
+| Android              | `./gradlew :zintro-widget:testDebugUnitTest` (28 tests)         | passing                              |
+| Android lint         | `./gradlew :zintro-widget:lintDebug`                            | passing                              |
+| Bridge parity        | `node scripts/check-bridge-parity.mjs`                          | matching                             |
+| Capacitor TS         | `npx tsc --noEmit`                                              | passing                              |
+| Capacitor iOS        | `xcodebuild -scheme ZintroWidgetPlugin` against Capacitor 9.2.0 | builds                               |
+| Capacitor Android    | -                                                               | needs a Capacitor app project        |
+| Flutter              | -                                                               | Flutter toolchain not installed here |
+| Real device keyboard | iOS simulator + Android emulator                                | not run here; see checklist below    |
+
+### Device test checklist
+
+1. Open the widget with a public id that allows that native origin, confirm
+   `ready` fires, prefill/open runs and the chat panel matches the web embed.
+2. Focus the composer on iOS (hardware/software keyboard) and Android
+   (`adb shell input text` / IME switch): the keypad must not cover the
+   composer, header is not pushed off-screen, and width does not change.
+   `adb shell dumpsys window | grep mImeInsets` or the IME inset logs confirm
+   the bottom inset; on iOS use Safari Web Inspector (DEBUG builds set
+   `isInspectable`, iOS 16.4+) to check `100dvh`/`env(safe-area-inset-bottom)`.
+3. Drag the sheet down on iOS and dismiss via minimize: the next `open` must
+   present cleanly; on Android dismiss/reopen and rotate without leaks
+   (`adb shell dumpsys activity` / LeakCanary).
+4. Tap an external link, a `target=_blank` link and a `mailto:` link: each
+   leaves the WebView via the system browser/handler.
+5. Request a voice note (microphone) and, if `allowCamera`/camera is touched,
+   confirm the app does not abort; file chooser, attachments and Turnstile work.
+6. Reload the page from the host: commands sent during reload queue until the
+   new document reports `ready`.
+
+## License
+
+The SDK packages in this directory are MIT-licensed and intended for public
+distribution. See [LICENSE](LICENSE).
+
+## Security posture
+
+- The native bridge only forwards an allow-list of widget message types and
+  only scalar, non-secret fields.
+- Native payloads are accepted only when the current page is the widget origin
+  (scheme, host and port) on the UI thread.
+- External links open in the system browser; only widget/API hosts stay in the
+  WebView.
+- Microphone access is granted only to the widget origin on iOS; camera capture
+  is denied unless the host opts in. Android grants audio only when the host
+  app already holds `RECORD_AUDIO`.
+- No credentials, prefill values or chat content are logged.
