@@ -76,8 +76,11 @@ native hosts. Pass `apiOrigin`/`siteOrigin` only for custom deployments.
 
 ## Info.plist
 
-Add `NSMicrophoneUsageDescription` if you use voice notes or calls. Camera
-capture is denied unless the host opts in with `allowCamera = true` and ships
+Add `NSMicrophoneUsageDescription` if you use voice notes or calls. The SDK
+resolves the app's system microphone authorization through AVFoundation before
+granting WebKit capture, so iOS prompts once and remembers the choice in
+Settings instead of re-prompting every session. Camera capture is denied unless
+the host opts in with `allowCamera = true` and ships
 `NSCameraUsageDescription`.
 
 Local HTTP widget origins need an App Transport Security exception in the host

@@ -74,9 +74,14 @@ native hosts (Capacitor's Android bridge falls back to the same value).
 
 ## Permissions
 
-- `INTERNET` is declared by the library.
-- Voice notes/calls need `RECORD_AUDIO` declared and granted by the host app;
-  the SDK grants the WebView request only when the app already holds it.
+- `INTERNET` and `RECORD_AUDIO` are declared by the library manifest.
+- When the widget asks for microphone capture, the SDK requests the Android
+  runtime `RECORD_AUDIO` permission once from the host activity and grants or
+  denies the WebView request from the user's answer. `ZintroWidgetActivity`
+  forwards the result automatically; embedded/custom hosts must forward
+  `Activity.onRequestPermissionsResult` to
+  `ZintroWidgetView.onRequestPermissionsResult(requestCode, permissions, grantResults)`.
+- Camera capture is not requested by the widget; only audio is granted.
 - Local HTTP widget origins need `android:usesCleartextTraffic="true"` (debug
   only); production uses HTTPS.
 

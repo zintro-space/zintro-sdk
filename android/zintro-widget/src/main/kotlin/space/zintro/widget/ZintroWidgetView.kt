@@ -1,9 +1,11 @@
 package space.zintro.widget
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Looper
@@ -16,6 +18,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
@@ -74,6 +77,7 @@ class ZintroWidgetView @JvmOverloads constructor(
     private val pendingCommands = mutableListOf<ZintroWidgetCommand>()
     private var fallbackScript: String? = null
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingAudioPermissionRequest: PermissionRequest? = null
     private var statusBarInset = 0
     private var navigationBarInset = 0
     private var imeInset = 0
@@ -275,6 +279,29 @@ class ZintroWidgetView @JvmOverloads constructor(
         return true
     }
 
+    /**
+     * Forward `Activity.onRequestPermissionsResult` here when embedding the view
+     * in a custom host activity. Returns true when the requestCode belonged to
+     * the widget's microphone prompt.
+     */
+    fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ): Boolean {
+        if (requestCode != RECORD_AUDIO_REQUEST) return false
+        val pending = pendingAudioPermissionRequest ?: return true
+        pendingAudioPermissionRequest = null
+        val granted = grantResults.isNotEmpty() &&
+            grantResults[0] == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            pending.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+        } else {
+            pending.deny()
+        }
+        return true
+    }
+
     /** Releases the WebView. The view is not usable afterwards. */
     fun destroy() {
         if (destroyed) return
@@ -282,6 +309,8 @@ class ZintroWidgetView @JvmOverloads constructor(
         pendingCommands.clear()
         pendingFileCallback?.onReceiveValue(null)
         pendingFileCallback = null
+        pendingAudioPermissionRequest?.deny()
+        pendingAudioPermissionRequest = null
         ViewCompat.setWindowInsetsAnimationCallback(this, null)
         ViewCompat.setOnApplyWindowInsetsListener(this, null)
         webView.stopLoading()
@@ -329,16 +358,33 @@ class ZintroWidgetView @JvmOverloads constructor(
 
     private inner class WidgetChromeClient : WebChromeClient() {
         override fun onPermissionRequest(request: PermissionRequest) {
+            if (!request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
+                request.deny()
+                return
+            }
             val activity = context.findActivity()
-            val canRecord = activity != null &&
+            if (activity == null) {
+                request.deny()
+                return
+            }
+            if (
                 ContextCompat.checkSelfPermission(
                     activity,
-                    android.Manifest.permission.RECORD_AUDIO,
-                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-            val granted = request.resources.filter {
-                it == PermissionRequest.RESOURCE_AUDIO_CAPTURE && canRecord
+                    Manifest.permission.RECORD_AUDIO,
+                ) == PackageManager.PERMISSION_GRANTED
+            ) {
+                request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                return
             }
-            if (granted.isEmpty()) request.deny() else request.grant(granted.toTypedArray())
+            // Ask the host activity for the Android runtime permission, then
+            // grant or deny the WebView capture request with the user's answer.
+            pendingAudioPermissionRequest?.deny()
+            pendingAudioPermissionRequest = request
+            ActivityCompat.requestPermissions(
+                activity,
+                arrayOf(Manifest.permission.RECORD_AUDIO),
+                RECORD_AUDIO_REQUEST,
+            )
         }
 
         override fun onShowFileChooser(
@@ -371,6 +417,7 @@ class ZintroWidgetView @JvmOverloads constructor(
 
     companion object {
         const val FILE_CHOOSER_REQUEST = 4_842
+        const val RECORD_AUDIO_REQUEST = 4_843
     }
 }
 

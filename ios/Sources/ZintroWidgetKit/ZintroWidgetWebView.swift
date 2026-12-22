@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import AVFoundation
 import UIKit
 import WebKit
 import ZintroWidgetCore
@@ -261,15 +262,69 @@ extension ZintroWidgetWebView: WKUIDelegate {
             decisionHandler(.deny)
             return
         }
-        // Voice notes/calls only request audio. Camera would need the host app
-        // to ship NSCameraUsageDescription and opt in, otherwise WebKit aborts.
+        // Resolve the app's system microphone/camera permission first. Asking
+        // through AVFoundation once makes iOS persist the grant/denial in
+        // Settings instead of re-prompting every widget session.
+        resolveMediaCaptureAccess(type: type) { [weak self] allowed in
+            DispatchQueue.main.async {
+                guard self != nil else {
+                    decisionHandler(.deny)
+                    return
+                }
+                decisionHandler(allowed ? .grant : .deny)
+            }
+        }
+    }
+
+    private func resolveMediaCaptureAccess(
+        type: WKMediaCaptureType,
+        completion: @escaping (Bool) -> Void
+    ) {
         switch type {
         case .microphone:
-            decisionHandler(.grant)
-        case .camera, .cameraAndMicrophone:
-            decisionHandler(allowCamera ? .grant : .deny)
+            requestDeviceAccess(.audio, completion: completion)
+        case .camera:
+            guard allowCamera else {
+                completion(false)
+                return
+            }
+            requestDeviceAccess(.video, completion: completion)
+        case .cameraAndMicrophone:
+            guard allowCamera else {
+                completion(false)
+                return
+            }
+            requestDeviceAccess(.audio) { [weak self] audioGranted in
+                guard audioGranted, let self else {
+                    completion(false)
+                    return
+                }
+                self.requestDeviceAccess(.video) { videoGranted in
+                    completion(audioGranted && videoGranted)
+                }
+            }
         @unknown default:
-            decisionHandler(.deny)
+            completion(false)
+        }
+    }
+
+    private func requestDeviceAccess(
+        _ mediaType: AVMediaType,
+        completion: @escaping (Bool) -> Void
+    ) {
+        switch AVCaptureDevice.authorizationStatus(for: mediaType) {
+        case .authorized:
+            completion(true)
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: mediaType) { granted in
+                DispatchQueue.main.async {
+                    completion(granted)
+                }
+            }
+        case .denied, .restricted:
+            completion(false)
+        @unknown default:
+            completion(false)
         }
     }
 

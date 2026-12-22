@@ -52,6 +52,9 @@ class ZintroWidgetPlugin :
         binding.addActivityResultListener { requestCode, resultCode, data ->
             widgetView?.onActivityResult(requestCode, resultCode, data) == true
         }
+        binding.addRequestPermissionsResultListener { requestCode, permissions, grantResults ->
+            widgetView?.onRequestPermissionsResult(requestCode, permissions, grantResults) == true
+        }
     }
 
     override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) {

@@ -135,6 +135,19 @@ public class ZintroWidgetPlugin extends Plugin {
         super.handleOnActivityResult(requestCode, resultCode, data);
     }
 
+    @Override
+    protected void handleRequestPermissionsResult(
+        int requestCode,
+        String[] permissions,
+        int[] grantResults
+    ) {
+        ZintroWidgetView view = widgetView;
+        if (view != null && view.onRequestPermissionsResult(requestCode, permissions, grantResults)) {
+            return;
+        }
+        super.handleRequestPermissionsResult(requestCode, permissions, grantResults);
+    }
+
     private void showWidget(ZintroWidgetConfiguration configuration) {
         dismissWidget();
 
