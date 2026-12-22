@@ -8,6 +8,7 @@
  * Options:
  *   --dry-run                     print the plan without changing or publishing
  *   --version <x.y.z>             set VERSION and sync every manifest
+ *   (without --version, an existing version tag auto-advances to the next)
  *   --skip-git                    skip commit/tag/push (tag must already exist)
  *   --only ios,android,npm,flutter  publish only the selected targets
  *   --help
@@ -16,6 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveReleaseVersion } from './release-version.mjs';
 
 const SDK_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_URL = 'https://github.com/zintro-space/zintro-sdk.git';
@@ -96,6 +98,9 @@ Options:
   --dry-run                        print the plan without changing files or publishing
   --version <x.y.z>                set VERSION and sync all manifests
   --skip-git                       skip commit/tag/push (tag must already be pushed)
+
+Without --version, if the current VERSION tag already exists, the release
+auto-advances to the next available version (1.0.2 ... 1.0.9 -> 1.1.0).
   --only ios,android,npm,flutter   publish only the selected targets
 
 Environment for Maven Central:
@@ -131,8 +136,30 @@ if (only !== null) {
 
 const selected = only === null ? [...TARGETS] : TARGETS.filter((target) => only.includes(target));
 
+const gitTagExists = (tag) => {
+  const result = spawnSync('git', ['-C', SDK_DIR, 'rev-parse', '-q', '--verify', `refs/tags/${tag}`], {
+    encoding: 'utf8',
+  });
+  return result.status === 0;
+};
+
+const resolveVersion = (candidate) => {
+  if (versionArg !== null || skipGit) {
+    return candidate;
+  }
+  const inside = spawnSync('git', ['-C', SDK_DIR, 'rev-parse', '--is-inside-work-tree'], {
+    encoding: 'utf8',
+  });
+  if (inside.status !== 0) {
+    return candidate;
+  }
+  return resolveReleaseVersion(candidate, gitTagExists);
+};
+
 const readVersion = () => readFileSync(join(SDK_DIR, 'VERSION'), 'utf8').trim();
-const version = versionArg ?? readVersion();
+const currentVersion = versionArg ?? readVersion();
+const version = resolveVersion(currentVersion);
+const autoBumped = version !== currentVersion;
 
 if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
   console.error(`Invalid version '${version}'. Use x.y.z (for example 1.0.0).`);
@@ -414,7 +441,9 @@ const publishAndroidDeployment = async (releaseVersion) => {
   console.log(`   Track it at ${LINKS.mavenDeployments}`);
 };
 
-console.log(`zintro-sdk release: v${version}${dryRun ? ' (dry run)' : ''}`);
+console.log(
+  `zintro-sdk release: v${version}${autoBumped ? ` (auto next from v${currentVersion})` : ''}${dryRun ? ' (dry run)' : ''}`,
+);
 console.log(`Targets: ${selected.join(', ')}${skipGit ? ' (git skipped)' : ''}`);
 
 // --- Preflight -------------------------------------------------------------
@@ -454,7 +483,7 @@ if (gitEnabled) {
     const existingTag = git(['rev-parse', '-q', '--verify', `refs/tags/${tag}`]);
     if (existingTag.ok) {
       problems.push(
-        `Git tag ${tag} already exists. Bump the version first: npm run d:sdk -- --version <next>`,
+        `Git tag ${tag} already exists. Use a new version or omit --version to auto-advance: npm run d:sdk -- --version <next>`,
       );
     }
   }

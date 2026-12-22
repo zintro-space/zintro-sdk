@@ -141,6 +141,10 @@ pub.dev package. Use `--only ios,android,npm,flutter` to publish a subset,
 `--version x.y.z` to bump the version in `VERSION` and every manifest, and
 `--skip-git` when the tag is already pushed.
 
+When `--version` is omitted, if the current `VERSION` tag already exists the
+release auto-advances to the next available version (for example
+`1.0.2` ... `1.0.9` -> `1.1.0`). An explicit `--version` is never changed.
+
 CocoaPods Trunk became read-only for new pods on December 2, 2026
 (https://blog.cocoapods.org/CocoaPods-Specs-Repo/). Public iOS distribution uses
 Swift Package Manager at the pushed Git tag; the podspecs remain in this
