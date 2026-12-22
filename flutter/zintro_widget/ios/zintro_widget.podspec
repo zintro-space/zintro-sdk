@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name = 'zintro_widget'
-  s.version = '1.0.6'
+  s.version = '1.0.7'
   s.summary = 'Native ZinTro support widget for Flutter.'
   s.license = { :type => 'MIT', :file => '../LICENSE' }
   s.homepage = 'https://doc.zintro.space/widget-sdk'
@@ -10,6 +10,6 @@ Pod::Spec.new do |s|
   s.source_files = 'zintro_widget/Sources/zintro_widget/**/*'
   s.ios.deployment_target = '15.0'
   s.dependency 'Flutter'
-  s.dependency 'ZintroWidgetKit', '1.0.6'
+  s.dependency 'ZintroWidgetKit', '1.0.7'
   s.swift_version = '5.9'
 end
