@@ -9,7 +9,7 @@ Pod::Spec.new do |s|
   s.source = { :git => 'https://github.com/zintro-space/zintro-sdk.git', :tag => "v#{s.version}" }
   s.source_files = 'ios/Sources/ZintroWidgetKit/**/*.swift'
   s.ios.deployment_target = '15.0'
-  s.frameworks = 'UIKit', 'WebKit'
+  s.frameworks = 'AVFoundation', 'UIKit', 'WebKit'
   s.dependency 'ZintroWidgetCore', s.version.to_s
   s.swift_version = '5.9'
 end

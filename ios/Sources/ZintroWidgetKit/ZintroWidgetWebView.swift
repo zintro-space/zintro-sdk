@@ -21,6 +21,7 @@ public final class ZintroWidgetWebView: UIView {
     public var onExternalLink: ((URL) -> Void)?
 
     private let bridge: ZintroWidgetBridgeCoordinator
+    private let audioSession: ZintroWidgetAudioSession
     private var isReady = false
     private var pendingCommands: [ZintroWidgetCommand] = []
     private var didLoad = false
@@ -31,11 +32,24 @@ public final class ZintroWidgetWebView: UIView {
     /// ship `NSCameraUsageDescription`; off by default to avoid a crash.
     public var allowCamera = false
 
-    public init(
+    public convenience init(
         configuration: ZintroWidgetConfiguration,
         dataStore: WKWebsiteDataStore? = nil
     ) {
+        self.init(
+            configuration: configuration,
+            dataStore: dataStore,
+            audioSession: ZintroWidgetAudioSession()
+        )
+    }
+
+    init(
+        configuration: ZintroWidgetConfiguration,
+        dataStore: WKWebsiteDataStore? = nil,
+        audioSession: ZintroWidgetAudioSession
+    ) {
         self.configuration = configuration
+        self.audioSession = audioSession
 
         let bridge = ZintroWidgetBridgeCoordinator()
         let webConfiguration = WKWebViewConfiguration()
@@ -128,6 +142,7 @@ public final class ZintroWidgetWebView: UIView {
     public func tearDown() {
         guard !didTearDown else { return }
         didTearDown = true
+        audioSession.restore()
         webView.stopLoading()
         webView.configuration.userContentController.removeScriptMessageHandler(
             forName: ZintroWidgetBridge.messageHandlerName
@@ -274,12 +289,26 @@ extension ZintroWidgetWebView: WKUIDelegate {
         // Settings instead of re-prompting every widget session.
         resolveMediaCaptureAccess(type: type) { [weak self] allowed in
             DispatchQueue.main.async {
-                guard self != nil else {
+                guard let self else {
                     decisionHandler(.deny)
                     return
                 }
+                if allowed && Self.captureRequestsMicrophone(type) {
+                    self.audioSession.activateForVoiceCapture()
+                }
                 decisionHandler(allowed ? .grant : .deny)
             }
+        }
+    }
+
+    static func captureRequestsMicrophone(_ type: WKMediaCaptureType) -> Bool {
+        switch type {
+        case .microphone, .cameraAndMicrophone:
+            return true
+        case .camera:
+            return false
+        @unknown default:
+            return false
         }
     }
 

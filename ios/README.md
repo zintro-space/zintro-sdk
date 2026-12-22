@@ -66,7 +66,10 @@ present(controller, animated: true)
 - Host bridge (ready/open/prefill/minimize/maximize/config-forbidden).
 - External links open in the system browser; widget/API hosts stay in the
   WebView; nested frames such as Turnstile are never blocked.
-- Microphone capture is granted only to the widget origin.
+- Microphone capture is granted only to the widget origin. Mic capture switches
+  `AVAudioSession` to `.playAndRecord`/`.voiceChat` with speaker/Bluetooth HFP
+  routing, 48 kHz and a 5 ms preferred I/O buffer, then restores the host's
+  previous session configuration on teardown.
 
 ## Defaults
 
@@ -91,6 +94,6 @@ app; production uses HTTPS.
 
 ```sh
 swift test                                          # core, runs on macOS
-xcodebuild test -scheme ZintroWidgetKit-Package \
+xcodebuild test -scheme ZintroSDK-Package \
   -destination 'platform=iOS Simulator,name=iPhone 16 Pro'  # core + kit tests
 ```

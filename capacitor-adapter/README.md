@@ -29,7 +29,10 @@ await listener.remove()
 
 `open` presents a native sheet on iOS and a full-screen dialog on Android,
 both hosting the same web widget as the browser embed. The native WebView
-resizes with the keyboard, so the composer is never covered.
+resizes with the keyboard, so the composer is never covered. Microphone
+capture requests browser voice-processing constraints and the native hosts
+switch to the iOS voice-chat/Android communication audio session while
+capturing, restoring the previous audio mode on close.
 
 `widgetOrigin` defaults to `https://zintro.space`, `apiOrigin` to
 `https://api.zintro.space` for that host (otherwise the widget origin), and

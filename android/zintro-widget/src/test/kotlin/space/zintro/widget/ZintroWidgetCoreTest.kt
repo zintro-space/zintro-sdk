@@ -1,5 +1,6 @@
 package space.zintro.widget
 
+import android.media.AudioManager
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -315,5 +316,90 @@ class ZintroWidgetBridgeTest {
     fun `does not log or eval`() {
         assertFalse(script.contains("console."))
         assertFalse(script.contains("eval("))
+    }
+}
+
+private class FakeAudioMode(initial: Int) : ZintroWidgetAudioMode {
+    var current = initial
+    val writes = mutableListOf<Int>()
+
+    override val mode: Int
+        get() = current
+
+    override fun setMode(mode: Int) {
+        current = mode
+        writes += mode
+    }
+}
+
+class ZintroWidgetAudioTest {
+    @Test
+    fun `switches to communication mode and restores the previous mode`() {
+        val route = FakeAudioMode(AudioManager.MODE_NORMAL)
+        val audio = ZintroWidgetAudio(route)
+
+        audio.activateForVoiceCapture()
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, route.current)
+        assertEquals(listOf(AudioManager.MODE_IN_COMMUNICATION), route.writes)
+
+        audio.restore()
+        assertEquals(AudioManager.MODE_NORMAL, route.current)
+        assertEquals(
+            listOf(AudioManager.MODE_IN_COMMUNICATION, AudioManager.MODE_NORMAL),
+            route.writes,
+        )
+    }
+
+    @Test
+    fun `keeps the original mode across repeated capture requests`() {
+        val route = FakeAudioMode(AudioManager.MODE_RINGTONE)
+        val audio = ZintroWidgetAudio(route)
+
+        audio.activateForVoiceCapture()
+        route.current = AudioManager.MODE_NORMAL
+        audio.activateForVoiceCapture()
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, route.current)
+
+        audio.restore()
+        assertEquals(AudioManager.MODE_RINGTONE, route.current)
+    }
+
+    @Test
+    fun `restore is idempotent and ignores null audio route`() {
+        val route = FakeAudioMode(AudioManager.MODE_NORMAL)
+        val audio = ZintroWidgetAudio(route)
+        audio.activateForVoiceCapture()
+        audio.restore()
+        audio.restore()
+        assertEquals(
+            listOf(AudioManager.MODE_IN_COMMUNICATION, AudioManager.MODE_NORMAL),
+            route.writes,
+        )
+        ZintroWidgetAudio(null).restore()
+    }
+
+    @Test
+    fun `leaves an existing communication route untouched`() {
+        val route = FakeAudioMode(AudioManager.MODE_IN_COMMUNICATION)
+        val audio = ZintroWidgetAudio(route)
+
+        audio.activateForVoiceCapture()
+        audio.restore()
+
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, route.current)
+        assertTrue(route.writes.isEmpty())
+    }
+
+    @Test
+    fun `does not overwrite a mode changed by another owner`() {
+        val route = FakeAudioMode(AudioManager.MODE_NORMAL)
+        val audio = ZintroWidgetAudio(route)
+
+        audio.activateForVoiceCapture()
+        route.current = AudioManager.MODE_RINGTONE
+        audio.restore()
+
+        assertEquals(AudioManager.MODE_RINGTONE, route.current)
+        assertEquals(listOf(AudioManager.MODE_IN_COMMUNICATION), route.writes)
     }
 }

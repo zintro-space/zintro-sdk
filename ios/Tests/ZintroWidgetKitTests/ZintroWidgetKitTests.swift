@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import AVFoundation
 import WebKit
 import XCTest
 @testable import ZintroWidgetKit
@@ -102,6 +103,136 @@ final class ZintroWidgetWebViewTests: XCTestCase {
         controller.close()
         XCTAssertTrue(closed)
         XCTAssertFalse(dismissed, "programmatic close is not an interactive dismissal")
+    }
+}
+
+@MainActor
+private final class FakeAudioSession: ZintroWidgetAudioSessionControlling {
+    var category: AVAudioSession.Category = .ambient
+    var mode: AVAudioSession.Mode = .default
+    var categoryOptions: AVAudioSession.CategoryOptions = [.mixWithOthers]
+    var preferredSampleRate: Double = 44_100
+    var preferredIOBufferDuration: TimeInterval = 0.02
+    var categoryFailures = false
+    var activeCalls: [(Bool, AVAudioSession.SetActiveOptions)] = []
+
+    var savedCategory = AVAudioSession.Category.ambient
+    var savedMode = AVAudioSession.Mode.default
+    var savedOptions: AVAudioSession.CategoryOptions = [.mixWithOthers]
+
+    func setCategory(
+        _ category: AVAudioSession.Category,
+        mode: AVAudioSession.Mode,
+        options: AVAudioSession.CategoryOptions
+    ) throws {
+        if categoryFailures {
+            throw NSError(domain: "test", code: 1)
+        }
+        self.category = category
+        self.mode = mode
+        categoryOptions = options
+    }
+
+    func setPreferredSampleRate(_ sampleRate: Double) throws {
+        preferredSampleRate = sampleRate
+    }
+
+    func setPreferredIOBufferDuration(_ duration: TimeInterval) throws {
+        preferredIOBufferDuration = duration
+    }
+
+    func setActive(_ active: Bool, options: AVAudioSession.SetActiveOptions) throws {
+        activeCalls.append((active, options))
+    }
+}
+
+@MainActor
+final class ZintroWidgetAudioSessionTests: XCTestCase {
+    func testActivatesVoiceChatProcessingAndRestoresHostSession() {
+        let fake = FakeAudioSession()
+        let session = ZintroWidgetAudioSession(session: fake)
+
+        session.activateForVoiceCapture()
+
+        XCTAssertEqual(fake.category, .playAndRecord)
+        XCTAssertEqual(fake.mode, .voiceChat)
+        XCTAssertTrue(fake.categoryOptions.contains(.defaultToSpeaker))
+        XCTAssertTrue(fake.categoryOptions.contains(.allowBluetoothHFP))
+        XCTAssertEqual(fake.preferredSampleRate, 48_000)
+        XCTAssertEqual(fake.preferredIOBufferDuration, 0.005, accuracy: 0.0001)
+        XCTAssertEqual(fake.activeCalls.count, 1)
+        XCTAssertTrue(fake.activeCalls.first?.0 == true)
+
+        session.restore()
+
+        XCTAssertEqual(fake.category, .ambient)
+        XCTAssertEqual(fake.mode, .default)
+        XCTAssertEqual(fake.categoryOptions, [.mixWithOthers])
+        XCTAssertEqual(fake.preferredSampleRate, 44_100)
+        XCTAssertEqual(fake.preferredIOBufferDuration, 0.02, accuracy: 0.0001)
+        XCTAssertEqual(fake.activeCalls.count, 2)
+        XCTAssertFalse(fake.activeCalls.last?.0 ?? true)
+        XCTAssertTrue(fake.activeCalls.last?.1.contains(.notifyOthersOnDeactivation) ?? false)
+    }
+
+    func testRepeatedCaptureRequestsKeepOriginalSessionState() {
+        let fake = FakeAudioSession()
+        let session = ZintroWidgetAudioSession(session: fake)
+
+        session.activateForVoiceCapture()
+        session.activateForVoiceCapture()
+        session.restore()
+
+        XCTAssertEqual(fake.category, .ambient)
+        XCTAssertEqual(fake.mode, .default)
+        XCTAssertEqual(fake.categoryOptions, [.mixWithOthers])
+        XCTAssertEqual(fake.preferredSampleRate, 44_100)
+        XCTAssertEqual(fake.preferredIOBufferDuration, 0.02, accuracy: 0.0001)
+    }
+
+    func testRejectedCategoryLeavesSessionUndisrupted() {
+        let fake = FakeAudioSession()
+        fake.categoryFailures = true
+        let session = ZintroWidgetAudioSession(session: fake)
+
+        session.activateForVoiceCapture()
+        session.restore()
+
+        XCTAssertEqual(fake.category, .ambient)
+        XCTAssertTrue(fake.activeCalls.isEmpty)
+    }
+
+    func testRestoreWithoutActivationIsNoOp() {
+        let fake = FakeAudioSession()
+        let session = ZintroWidgetAudioSession(session: fake)
+
+        session.restore()
+
+        XCTAssertTrue(fake.activeCalls.isEmpty)
+        XCTAssertEqual(fake.category, .ambient)
+    }
+
+    func testWebViewTearDownRestoresAudioSession() throws {
+        let fake = FakeAudioSession()
+        let session = ZintroWidgetAudioSession(session: fake)
+        let configuration = try ZintroWidgetConfiguration(publicId: "abc")
+        let view = ZintroWidgetWebView(
+            configuration: configuration,
+            audioSession: session
+        )
+
+        session.activateForVoiceCapture()
+        view.tearDown()
+
+        XCTAssertEqual(fake.category, .ambient)
+        XCTAssertEqual(fake.mode, .default)
+        XCTAssertEqual(fake.activeCalls.last?.0, false)
+    }
+
+    func testCaptureRequestsMicrophoneOnlyForAudioKinds() {
+        XCTAssertFalse(ZintroWidgetWebView.captureRequestsMicrophone(.camera))
+        XCTAssertTrue(ZintroWidgetWebView.captureRequestsMicrophone(.microphone))
+        XCTAssertTrue(ZintroWidgetWebView.captureRequestsMicrophone(.cameraAndMicrophone))
     }
 }
 #endif

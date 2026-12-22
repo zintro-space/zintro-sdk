@@ -31,7 +31,10 @@ await subscription.cancel();
 `open` presents a native sheet on iOS and a full-screen dialog on Android.
 The widget UI is the shared web bundle, and the native WebView resizes with
 the keyboard, so the composer stays above the keypad. Android requires
-`minSdk 24`.
+`minSdk 24`. Calls and voice notes request the shared browser voice-processing
+constraints, and the native hosts move the audio session into iOS voice-chat /
+Android communication mode while capturing and restore it when the widget
+closes.
 
 `widgetOrigin` defaults to `https://zintro.space`, `apiOrigin` to
 `https://api.zintro.space` for that host (otherwise the widget origin), and

@@ -47,6 +47,7 @@ class ZintroWidgetView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs) {
 
     val webView: WebView = WebView(context)
+    private val widgetAudio = ZintroWidgetAudio(context)
 
     /** Called for every allow-listed widget event. */
     var onEvent: ((ZintroWidgetEvent) -> Unit)? = null
@@ -105,6 +106,11 @@ class ZintroWidgetView @JvmOverloads constructor(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         ViewCompat.requestApplyInsets(this)
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        widgetAudio.restore()
     }
 
     private fun configureWebView() {
@@ -355,6 +361,7 @@ class ZintroWidgetView @JvmOverloads constructor(
         val granted = grantResults.isNotEmpty() &&
             grantResults[0] == PackageManager.PERMISSION_GRANTED
         if (granted) {
+            widgetAudio.activateForVoiceCapture()
             pending.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
         } else {
             pending.deny()
@@ -366,6 +373,7 @@ class ZintroWidgetView @JvmOverloads constructor(
     fun destroy() {
         if (destroyed) return
         destroyed = true
+        widgetAudio.restore()
         pendingCommands.clear()
         pendingFileCallback?.onReceiveValue(null)
         pendingFileCallback = null
@@ -433,6 +441,7 @@ class ZintroWidgetView @JvmOverloads constructor(
                     Manifest.permission.RECORD_AUDIO,
                 ) == PackageManager.PERMISSION_GRANTED
             ) {
+                widgetAudio.activateForVoiceCapture()
                 request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
                 return
             }

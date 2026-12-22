@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.7
+
+- Calls and voice notes now use shared microphone constraints for echo
+  cancellation, noise suppression, automatic gain control, voice isolation
+  where supported, mono 48 kHz capture, plus native iOS voice-chat and Android
+  communication audio sessions restored when the widget closes.
+
 ## 1.0.6
 
 - Android/Capacitor/Flutter hosts now send status-bar, navigation-bar, and

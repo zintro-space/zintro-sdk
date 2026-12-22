@@ -76,6 +76,21 @@ covers this marker.
 | `chatLocale`   | unset                                                                                                             | Optional BCP-47 chat language (e.g. `es`, `fr-CA`) sent as `chat_locale` for CIYL; the widget falls back to tenant defaults. |
 | `panelCorners` | `rounded`                                                                                                         | Top panel shape from widget settings: `rounded` matches the SDK sheet; `flat` presents edge-to-edge without rounded top corners. |
 
+## Microphone quality
+
+Calls and voice notes request the browser's voice-processing constraints through
+a shared helper: echo cancellation, noise suppression, automatic gain control,
+voice isolation where the engine reports support, mono channel count and a
+48 kHz ideal sample rate. Unsupported constraints are omitted so capture never
+fails on older browsers.
+
+Native hosts add the platform audio session while the widget captures the
+microphone: iOS switches `AVAudioSession` to `.playAndRecord` with `.voiceChat`
+mode, speaker/Bluetooth HFP routing, 48 kHz and a 5 ms preferred I/O buffer;
+Android switches `AudioManager` to `MODE_IN_COMMUNICATION`. Both restore the
+host's previous mode/category when the widget tears down. Voice isolation
+availability still depends on the OS/browser and routing hardware.
+
 ## Support matrix
 
 | Host                  | iOS     | Android | Notes                    |
@@ -90,9 +105,9 @@ covers this marker.
 
 | Part                 | Check                                                           | Status                               |
 | -------------------- | --------------------------------------------------------------- | ------------------------------------ |
-| iOS core             | `swift test` (31 tests)                                         | passing                              |
-| iOS UIKit            | `xcodebuild -scheme ZintroWidgetKit-Package test` (simulator)   | 7 kit tests passing                  |
-| Android              | `./gradlew :zintro-widget:testDebugUnitTest` (30 tests)         | passing                              |
+| iOS core             | `swift test` (33 tests)                                         | passing                              |
+| iOS UIKit            | `xcodebuild -scheme ZintroSDK-Package test` (simulator)         | 15 kit tests passing                 |
+| Android              | `./gradlew :zintro-widget:testDebugUnitTest` (37 tests)         | passing                              |
 | Android lint         | `./gradlew :zintro-widget:lintDebug`                            | passing                              |
 | Bridge parity        | `node scripts/check-bridge-parity.mjs`                          | matching                             |
 | Capacitor TS         | `npx tsc --noEmit`                                              | passing                              |
@@ -119,6 +134,9 @@ covers this marker.
    leaves the WebView via the system browser/handler.
 5. Request a voice note (microphone) and, if `allowCamera`/camera is touched,
    confirm the app does not abort; file chooser, attachments and Turnstile work.
+   On a call or voice note confirm echo/noise processing behaves as expected,
+   and after closing the widget confirm the previous host audio route/mode is
+   restored.
 6. Reload the page from the host: commands sent during reload queue until the
    new document reports `ready`.
 
@@ -200,7 +218,8 @@ Account setup links:
   WebView.
 - Microphone access is granted only to the widget origin on iOS; camera capture
   is denied unless the host opts in. Android grants audio only when the host
-  app already holds `RECORD_AUDIO`.
+  app already holds `RECORD_AUDIO`, and declares `MODIFY_AUDIO_SETTINGS` for
+  voice-capture audio routing.
 - No credentials, prefill values or chat content are logged.
 - CIYL translation happens in the shared web widget; native hosts only pass the
   optional `chatLocale` preference and inherit the same language picker,
