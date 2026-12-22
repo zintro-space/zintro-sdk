@@ -95,9 +95,10 @@ covers this marker.
 | Android lint         | `./gradlew :zintro-widget:lintDebug`                            | passing                              |
 | Bridge parity        | `node scripts/check-bridge-parity.mjs`                          | matching                             |
 | Capacitor TS         | `npx tsc --noEmit`                                              | passing                              |
-| Capacitor iOS        | `xcodebuild -scheme ZintroWidgetPlugin` against Capacitor 9.2.0 | builds                               |
-| Capacitor Android    | -                                                               | needs a Capacitor app project        |
+| Capacitor iOS        | `xcodebuild -scheme ZintroSpaceCapacitorWidget` against Capacitor 9.2.0 | builds                               |
+| Capacitor Android    | host app `cap sync` + `./gradlew assembleDebug`                 | passing                              |
 | Flutter              | `flutter test` + `flutter analyze`                              | passing                              |
+| Flutter iOS/Android  | host app builds via Swift Package Manager and Gradle             | passing                              |
 | Real device keyboard | iOS simulator + Android emulator                                | not run here; see checklist below    |
 
 ### Device test checklist

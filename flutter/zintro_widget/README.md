@@ -30,7 +30,8 @@ await subscription.cancel();
 
 `open` presents a native sheet on iOS and a full-screen dialog on Android.
 The widget UI is the shared web bundle, and the native WebView resizes with
-the keyboard, so the composer stays above the keypad.
+the keyboard, so the composer stays above the keypad. Android requires
+`minSdk 24`.
 
 `widgetOrigin` defaults to `https://zintro.space`, `apiOrigin` to
 `https://api.zintro.space` for that host (otherwise the widget origin), and
@@ -53,8 +54,13 @@ dependencies:
 
 ### iOS
 
-CocoaPods Trunk is read-only for new pods, so add the SDK's local podspecs in
-the app `Podfile`:
+The plugin ships a Swift Package Manager manifest and resolves
+`ZintroWidgetKit` from `https://github.com/zintro-space/zintro-sdk.git`.
+Flutter's Swift Package Manager integration is enabled by default in current
+releases, so no extra Podfile setup is needed.
+
+If your app still uses CocoaPods, CocoaPods Trunk is read-only for new pods, so
+add the SDK's local podspecs in the app `Podfile`:
 
 ```ruby
 pod 'ZintroWidgetCore', :path => 'path/to/zintro-sdk'

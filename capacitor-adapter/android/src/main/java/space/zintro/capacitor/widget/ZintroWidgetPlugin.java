@@ -156,7 +156,10 @@ public class ZintroWidgetPlugin extends Plugin {
         ZintroWidgetView view = new ZintroWidgetView(getActivity());
         view.setApplyImeInsets(true);
         view.setApplySystemBarInsets(true);
-        view.setOnEvent(event -> notifyWidgetEvent(event));
+        view.setOnEvent(event -> {
+            notifyWidgetEvent(event);
+            return kotlin.Unit.INSTANCE;
+        });
         view.setOnFileChooser((ValueCallback<Uri[]> callback, WebChromeClient.FileChooserParams params) -> {
             if (pendingFileCallback != null) {
                 pendingFileCallback.onReceiveValue(null);
@@ -168,6 +171,7 @@ public class ZintroWidgetPlugin extends Plugin {
                 pendingFileCallback = null;
                 callback.onReceiveValue(null);
             }
+            return kotlin.Unit.INSTANCE;
         });
 
         next.setContentView(view);

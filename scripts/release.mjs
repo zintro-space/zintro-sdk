@@ -247,18 +247,33 @@ const syncVersions = () => {
     requireMatch('flutter/zintro_widget/pubspec.yaml', source, /^version:\s*.+$/m, `version: ${version}`),
   );
 
-  updateTextFile('flutter/zintro_widget/ios/zintro_widget.podspec', (source) =>
+  updateTextFile('flutter/zintro_widget/ios/zintro_widget/Package.swift', (source) =>
     requireMatch(
+      'flutter/zintro_widget/ios/zintro_widget/Package.swift',
+      source,
+      /(\.package\(url: "https:\/\/github\.com\/zintro-space\/zintro-sdk\.git", from: ")[^"]+(")\)/,
+      `$1${version}$2)`,
+    ),
+  );
+
+  updateTextFile('flutter/zintro_widget/ios/zintro_widget.podspec', (source) => {
+    const next = requireMatch(
       'flutter/zintro_widget/ios/zintro_widget.podspec',
       source,
       /(s\.version\s*=\s*')[^']+(')/,
       `$1${version}$2`,
-    ),
-  );
+    );
+    return requireMatch(
+      'flutter/zintro_widget/ios/zintro_widget.podspec',
+      next,
+      /(s\.dependency 'ZintroWidgetKit', ')[^']+(')/,
+      `$1${version}$2`,
+    );
+  });
 
-  const flutterAndroid = 'flutter/zintro_widget/android/build.gradle';
+  const flutterAndroid = 'flutter/zintro_widget/android/build.gradle.kts';
   updateTextFile(flutterAndroid, (source) => {
-    let next = requireMatch(flutterAndroid, source, /(^version\s+')[^']+(')/m, `$1${version}$2`);
+    let next = requireMatch(flutterAndroid, source, /(^version\s*=\s*")[^"]+(")/m, `$1${version}$2`);
     next = requireMatch(
       flutterAndroid,
       next,

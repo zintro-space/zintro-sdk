@@ -80,13 +80,14 @@ export class ZintroWidgetWeb extends WebPlugin implements ZintroWidgetPlugin {
   }
 
   private ensureScript(options: ZintroWidgetOptions): Promise<void> {
-    if (this.script !== null) return Promise.resolve()
+    if (this.script?.isConnected === true) return Promise.resolve()
     const existing = document.querySelector('script[data-zintro-sdk-widget]')
-    if (existing !== null) {
-      this.script = existing as HTMLScriptElement
+    if (existing instanceof HTMLScriptElement && existing.isConnected) {
+      this.script = existing
       return Promise.resolve()
     }
-    this.loading ??= new Promise<void>((resolve, reject) => {
+    if (this.loading !== null) return this.loading
+    this.loading = new Promise<void>((resolve, reject) => {
       const script = document.createElement('script')
       script.src = `${this.widgetOrigin}/widget.js`
       script.async = true
@@ -97,10 +98,17 @@ export class ZintroWidgetWeb extends WebPlugin implements ZintroWidgetPlugin {
       if (options.chatLocale !== undefined && options.chatLocale.trim() !== '') {
         script.dataset.chatLocale = options.chatLocale.trim()
       }
-      script.onload = () => resolve()
-      script.onerror = () => reject(new Error('Failed to load the ZinTro widget'))
+      script.onload = () => {
+        this.script = script
+        this.loading = null
+        resolve()
+      }
+      script.onerror = () => {
+        script.remove()
+        this.loading = null
+        reject(new Error('Failed to load the ZinTro widget'))
+      }
       document.head.appendChild(script)
-      this.script = script
     })
     return this.loading
   }

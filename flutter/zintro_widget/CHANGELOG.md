@@ -1,11 +1,18 @@
 # Changelog
 
-## Unreleased
+## 1.0.2
 
-- Add optional `chatLocale` to `ZintroWidgetOptions` so hosts can pass the
-  visitor's preferred CIYL chat language (`chat_locale`) to the shared widget.
-- Export the public models from the package entrypoint so consumers and tests
-  can reference `ZintroWidgetOptions`, `ZintroWidgetCommand` and events.
+- Moved the iOS plugin to Flutter's Swift Package Manager layout and resolve
+  `ZintroWidgetKit` directly from the public `zintro-sdk` Git package, keeping
+  the fixed podspec for CocoaPods fallback apps.
+- Lowered the Android plugin minimum SDK to 24 to match the native Android SDK
+  and migrated the plugin build to Flutter's built-in Kotlin Gradle layout.
+- Added optional `chatLocale` to `ZintroWidgetOptions` and exported the public
+  models from the package entrypoint.
+
+## 1.0.1
+
+- Initial published release of the native ZinTro widget SDK for Flutter.
 
 ## 1.0.0
 

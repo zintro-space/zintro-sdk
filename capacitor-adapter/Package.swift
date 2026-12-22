@@ -2,10 +2,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "ZintroWidgetPlugin",
+    name: "ZintroSpaceCapacitorWidget",
     platforms: [.iOS(.v16)],
     products: [
-        .library(name: "ZintroWidgetPlugin", targets: ["ZintroWidgetPlugin"]),
+        .library(name: "ZintroSpaceCapacitorWidget", targets: ["ZintroWidgetPlugin"]),
     ],
     dependencies: [
         .package(url: "https://github.com/ionic-team/capacitor.git", exact: "9.2.0"),

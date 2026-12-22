@@ -45,7 +45,7 @@ npm install @zintro-space/capacitor-widget
 npx cap sync
 ```
 
-For a local checkout: `npm install /path/to/zintro-sdk/capacitor-adapter`.
+Use the published npm package, not a local checkout path.
 
 ### iOS
 
@@ -61,12 +61,12 @@ pods).
   ```ruby
   pod 'ZintroWidgetCore', :path => 'path/to/zintro-sdk'
   pod 'ZintroWidgetKit', :path => 'path/to/zintro-sdk'
-  pod 'ZintroWidgetPlugin', :path => 'path/to/zintro-sdk/capacitor-adapter'
+  pod 'ZintroSpaceCapacitorWidget', :path => 'path/to/zintro-sdk/capacitor-adapter'
   ```
 
 ### Android
 
-The plugin resolves `space.zintro:zintro-widget:1.0.0` from Maven Central
+`minSdk` 24. The plugin resolves `space.zintro:zintro-widget:1.0.0` from Maven Central
 (`mavenCentral()` in the app repositories). If linking the local plugin source
 manually, add the plugin module only:
 
@@ -86,6 +86,6 @@ In a plain browser the plugin falls back to loading `widget.js` and driving
 ```sh
 npm install
 npx tsc --noEmit
-xcodebuild -scheme ZintroWidgetPlugin \
+xcodebuild -scheme ZintroSpaceCapacitorWidget \
   -destination 'platform=iOS Simulator,name=iPhone 16 Pro' build
 ```
