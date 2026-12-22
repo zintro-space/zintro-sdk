@@ -1,6 +1,6 @@
 name: zintro_widget
 description: Native ZinTro support widget for Flutter on iOS and Android.
-version: 1.0.2
+version: 1.0.4
 homepage: https://doc.zintro.space/widget-sdk
 documentation: https://doc.zintro.space/widget-sdk
 repository: https://github.com/zintro-space/zintro-sdk/tree/main/flutter/zintro_widget
