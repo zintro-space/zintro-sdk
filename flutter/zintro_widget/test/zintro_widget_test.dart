@@ -29,6 +29,7 @@ void main() {
         apiOrigin: 'https://api.zintro.space',
         prefill: {'email': 'a@example.com'},
         hidePrefill: true,
+        chatLocale: 'es',
       ),
     );
     expect(calls.single.method, 'open');
@@ -37,6 +38,7 @@ void main() {
     expect(arguments['apiOrigin'], 'https://api.zintro.space');
     expect(arguments['hidePrefill'], true);
     expect(arguments['prefill'], {'email': 'a@example.com'});
+    expect(arguments['chatLocale'], 'es');
   });
 
   test('close and send use the same channel', () async {

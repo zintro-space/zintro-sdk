@@ -19,6 +19,7 @@ await ZintroWidget.open(
     siteOrigin: 'https://your-app.example',
     prefill: {'email': 'visitor@example.com'},
     pagePath: '/support',
+    chatLocale: 'es',
   ),
 );
 
@@ -68,9 +69,8 @@ include is needed.
 
 ## Verification status
 
-The Dart API and native glue are written, but Flutter is not installed in this
-repository's build environment, so `flutter analyze` / `flutter test` have not
-been run here. The iOS/Android SDKs they wrap are verified separately.
+`flutter test` and `flutter analyze` pass for the Dart API and tests. The
+iOS/Android SDKs they wrap are verified separately.
 
 ## Verify
 

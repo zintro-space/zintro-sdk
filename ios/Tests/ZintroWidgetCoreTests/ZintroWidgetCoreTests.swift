@@ -65,6 +65,16 @@ final class ZintroWidgetConfigurationTests: XCTestCase {
         )
         XCTAssertEqual(configuration.pagePath?.count, 300)
     }
+
+    func testNormalizesChatLocale() throws {
+        let configuration = try ZintroWidgetConfiguration(
+            publicId: "w",
+            chatLocale: "  ES-mx  "
+        )
+        XCTAssertEqual(configuration.chatLocale, "es-mx")
+        let invalid = try ZintroWidgetConfiguration(publicId: "w", chatLocale: "es;drop")
+        XCTAssertNil(invalid.chatLocale)
+    }
 }
 
 final class ZintroWidgetURLTests: XCTestCase {
@@ -154,6 +164,17 @@ final class ZintroWidgetURLTests: XCTestCase {
         let url = try XCTUnwrap(ZintroWidgetURL.make(configuration))
         let query = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
         XCTAssertEqual(query.first { $0.name == "hide_prefill" }?.value, "1")
+    }
+
+    func testChatLocaleQuery() throws {
+        let configuration = try ZintroWidgetConfiguration(publicId: "abc", chatLocale: "fr-CA")
+        let url = try XCTUnwrap(ZintroWidgetURL.make(configuration))
+        let query = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+        XCTAssertEqual(query.first { $0.name == "chat_locale" }?.value, "fr-ca")
+        let without = try ZintroWidgetConfiguration(publicId: "abc")
+        let noLocaleUrl = try XCTUnwrap(ZintroWidgetURL.make(without))
+        let noLocaleQuery = try XCTUnwrap(URLComponents(url: noLocaleUrl, resolvingAgainstBaseURL: false)?.queryItems)
+        XCTAssertNil(noLocaleQuery.first { $0.name == "chat_locale" })
     }
 
     func testTrustedHost() throws {

@@ -78,7 +78,8 @@ public class ZintroWidgetPlugin extends Plugin {
                 toStringMap(call.getObject("prefill")),
                 call.getString("pagePath"),
                 call.getString("themeColor"),
-                call.getString("themeColorEnd")
+                call.getString("themeColorEnd"),
+                call.getString("chatLocale")
             );
             getActivity().runOnUiThread(() -> showWidget(configuration));
             call.resolve();

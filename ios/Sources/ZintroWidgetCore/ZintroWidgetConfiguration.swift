@@ -31,6 +31,8 @@ public struct ZintroWidgetConfiguration: Equatable, Sendable {
     public let pagePath: String?
     public let themeColor: String?
     public let themeColorEnd: String?
+    /// Preferred chat language (BCP-47 tag, e.g. "es" or "fr-CA"), sent as `chat_locale`.
+    public let chatLocale: String?
 
     public init(
         publicId: String,
@@ -41,7 +43,8 @@ public struct ZintroWidgetConfiguration: Equatable, Sendable {
         prefill: [String: String] = [:],
         pagePath: String? = nil,
         themeColor: String? = nil,
-        themeColorEnd: String? = nil
+        themeColorEnd: String? = nil,
+        chatLocale: String? = nil
     ) throws {
         let trimmedId = publicId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedId.isEmpty else {
@@ -70,6 +73,7 @@ public struct ZintroWidgetConfiguration: Equatable, Sendable {
         self.pagePath = Self.normalizedPagePath(pagePath)
         self.themeColor = themeColor
         self.themeColorEnd = themeColorEnd
+        self.chatLocale = Self.normalizedChatLocale(chatLocale)
     }
 
     /// Mirrors the web loader: the production site talks to `api.zintro.space`,
@@ -140,6 +144,16 @@ public struct ZintroWidgetConfiguration: Equatable, Sendable {
         let trimmed = pagePath.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         return String(trimmed.prefix(300))
+    }
+
+    /// Keep a bounded language tag; the web panel validates it against tenant locales.
+    static func normalizedChatLocale(_ chatLocale: String?) -> String? {
+        guard let chatLocale else { return nil }
+        let trimmed = chatLocale.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !trimmed.isEmpty, trimmed.count <= 35 else { return nil }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789-")
+        guard trimmed.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return nil }
+        return trimmed
     }
 }
 

@@ -19,6 +19,8 @@ export interface ZintroWidgetOptions {
   /** Optional host theme colors for the widget accent. */
   themeColor?: string
   themeColorEnd?: string
+  /** Preferred chat language (BCP-47 tag, e.g. "es" or "fr-CA") for CIYL. */
+  chatLocale?: string
 }
 
 export type ZintroWidgetEventType = 'ready' | 'minimize' | 'maximize' | 'configForbidden'

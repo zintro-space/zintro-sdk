@@ -35,6 +35,7 @@ val configuration = ZintroWidgetConfiguration(
     publicId = "your-widget-id",
     siteOrigin = "https://your-app.example",
     prefill = mapOf("email" to "visitor@example.com"),
+    chatLocale = "es",
 )
 startActivity(ZintroWidgetActivity.intent(context, configuration))
 ```

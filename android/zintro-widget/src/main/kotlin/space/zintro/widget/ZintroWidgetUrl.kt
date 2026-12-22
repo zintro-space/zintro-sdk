@@ -37,6 +37,7 @@ object ZintroWidgetUrl {
             // must be told which backend to use (same as the web loader).
             add("api_origin=${encode(configuration.resolvedApiOrigin)}")
             add("hide_prefill=${if (configuration.hidePrefill) "1" else "0"}")
+            configuration.normalizedChatLocale?.let { add("chat_locale=${encode(it)}") }
         }
         return "$origin/widget/${encode(configuration.normalizedPublicId)}?${query.joinToString("&")}"
     }

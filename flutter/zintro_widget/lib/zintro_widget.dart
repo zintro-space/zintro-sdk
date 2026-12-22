@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 
-import 'models.dart';
+import 'src/models.dart';
+
+export 'src/models.dart';
 
 /// Native ZinTro support widget.
 ///

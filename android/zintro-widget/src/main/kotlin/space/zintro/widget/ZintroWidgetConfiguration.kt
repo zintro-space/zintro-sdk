@@ -18,6 +18,7 @@ data class ZintroWidgetConfiguration(
     val pagePath: String? = null,
     val themeColor: String? = null,
     val themeColorEnd: String? = null,
+    val chatLocale: String? = null,
 ) {
     init {
         require(publicId.isNotBlank()) { "publicId must not be blank" }
@@ -54,6 +55,13 @@ data class ZintroWidgetConfiguration(
     val normalizedPagePath: String?
         get() = pagePath?.trim()?.take(MAXIMUM_PAGE_PATH_LENGTH)?.takeIf { it.isNotEmpty() }
 
+    /** Preferred chat language tag, validated and bounded before becoming a query value. */
+    val normalizedChatLocale: String?
+        get() = chatLocale
+            ?.trim()
+            ?.lowercase()
+            ?.takeIf { it.isNotEmpty() && it.length <= MAXIMUM_CHAT_LOCALE_LENGTH && CHAT_LOCALE_PATTERN.matches(it) }
+
     companion object {
         const val DEFAULT_WIDGET_ORIGIN = "https://zintro.space"
         const val DEFAULT_API_ORIGIN = "https://api.zintro.space"
@@ -69,6 +77,8 @@ data class ZintroWidgetConfiguration(
         const val MAXIMUM_PREFILL_KEY_LENGTH = 64
         const val MAXIMUM_PREFILL_VALUE_LENGTH = 500
         const val MAXIMUM_PAGE_PATH_LENGTH = 300
+        const val MAXIMUM_CHAT_LOCALE_LENGTH = 35
+        private val CHAT_LOCALE_PATTERN = Regex("^[a-z0-9-]+$")
 
         /** Scheme + host + optional port only: no credentials, path or query. */
         fun isWebOrigin(value: String): Boolean {

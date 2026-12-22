@@ -29,7 +29,8 @@ let configuration = try ZintroWidgetConfiguration(
     publicId: "your-widget-id",
     siteOrigin: "https://your-app.example",
     prefill: ["email": "visitor@example.com", "name": "Ada"],
-    pagePath: "/support"
+    pagePath: "/support",
+    chatLocale: "es"
 )
 
 let controller = ZintroWidgetPresenter.present(

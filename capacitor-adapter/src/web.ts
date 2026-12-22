@@ -94,6 +94,9 @@ export class ZintroWidgetWeb extends WebPlugin implements ZintroWidgetPlugin {
       script.dataset.publicId = options.publicId
       if (options.apiOrigin !== undefined) script.dataset.apiOrigin = options.apiOrigin
       if (options.hidePrefill === true) script.dataset.hidePrefill = 'true'
+      if (options.chatLocale !== undefined && options.chatLocale.trim() !== '') {
+        script.dataset.chatLocale = options.chatLocale.trim()
+      }
       script.onload = () => resolve()
       script.onerror = () => reject(new Error('Failed to load the ZinTro widget'))
       document.head.appendChild(script)

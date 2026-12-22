@@ -73,6 +73,7 @@ covers this marker.
 | `widgetOrigin` | `https://zintro.space`                                                                                            | http(s) origin, no path                                                                                          |
 | `apiOrigin`    | `https://api.zintro.space` when the widget host is `zintro.space`/`www.zintro.space`, otherwise the widget origin | Always sent as `api_origin` (mirrors `widget.js`)                                                                |
 | `siteOrigin`   | `https://localhost`                                                                                               | Sent as `origin`; the API allow-lists the native loopback origins. Capacitor iOS passes `capacitor://localhost`. |
+| `chatLocale`   | unset                                                                                                             | Optional BCP-47 chat language (e.g. `es`, `fr-CA`) sent as `chat_locale` for CIYL; the widget falls back to tenant defaults. |
 
 ## Support matrix
 
@@ -88,15 +89,15 @@ covers this marker.
 
 | Part                 | Check                                                           | Status                               |
 | -------------------- | --------------------------------------------------------------- | ------------------------------------ |
-| iOS core             | `swift test` (29 tests)                                         | passing                              |
+| iOS core             | `swift test` (31 tests)                                         | passing                              |
 | iOS UIKit            | `xcodebuild -scheme ZintroWidgetKit-Package test` (simulator)   | 7 kit tests passing                  |
-| Android              | `./gradlew :zintro-widget:testDebugUnitTest` (28 tests)         | passing                              |
+| Android              | `./gradlew :zintro-widget:testDebugUnitTest` (30 tests)         | passing                              |
 | Android lint         | `./gradlew :zintro-widget:lintDebug`                            | passing                              |
 | Bridge parity        | `node scripts/check-bridge-parity.mjs`                          | matching                             |
 | Capacitor TS         | `npx tsc --noEmit`                                              | passing                              |
 | Capacitor iOS        | `xcodebuild -scheme ZintroWidgetPlugin` against Capacitor 9.2.0 | builds                               |
 | Capacitor Android    | -                                                               | needs a Capacitor app project        |
-| Flutter              | -                                                               | Flutter toolchain not installed here |
+| Flutter              | `flutter test` + `flutter analyze`                              | passing                              |
 | Real device keyboard | iOS simulator + Android emulator                                | not run here; see checklist below    |
 
 ### Device test checklist
@@ -195,3 +196,6 @@ Account setup links:
   is denied unless the host opts in. Android grants audio only when the host
   app already holds `RECORD_AUDIO`.
 - No credentials, prefill values or chat content are logged.
+- CIYL translation happens in the shared web widget; native hosts only pass the
+  optional `chatLocale` preference and inherit the same language picker,
+  translation bubbles, disclosures and rating controls.

@@ -38,6 +38,9 @@ public enum ZintroWidgetURL {
         queryItems.append(
             URLQueryItem(name: "hide_prefill", value: configuration.hidePrefill ? "1" : "0")
         )
+        if let chatLocale = configuration.chatLocale, !chatLocale.isEmpty {
+            queryItems.append(URLQueryItem(name: "chat_locale", value: chatLocale))
+        }
         components.queryItems = queryItems
 
         return components.url

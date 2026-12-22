@@ -108,6 +108,14 @@ class ZintroWidgetConfigurationTest {
         val configuration = ZintroWidgetConfiguration(publicId = "w", pagePath = "/".repeat(400))
         assertEquals(300, configuration.normalizedPagePath?.length)
     }
+
+    @Test
+    fun `normalizes chat locale`() {
+        val configuration = ZintroWidgetConfiguration(publicId = "w", chatLocale = " ES-mx ")
+        assertEquals("es-mx", configuration.normalizedChatLocale)
+        val invalid = ZintroWidgetConfiguration(publicId = "w", chatLocale = "es;drop")
+        assertNull(invalid.normalizedChatLocale)
+    }
 }
 
 class ZintroWidgetUrlTest {
@@ -149,6 +157,16 @@ class ZintroWidgetUrlTest {
             ZintroWidgetConfiguration(publicId = "abc", hidePrefill = true),
         )
         assertTrue(url.contains("hide_prefill=1"))
+    }
+
+    @Test
+    fun `chat locale query`() {
+        val url = ZintroWidgetUrl.build(
+            ZintroWidgetConfiguration(publicId = "abc", chatLocale = "fr-CA"),
+        )
+        assertTrue(url.contains("chat_locale=fr-ca"))
+        val without = ZintroWidgetUrl.build(ZintroWidgetConfiguration(publicId = "abc"))
+        assertFalse(without.contains("chat_locale="))
     }
 
     @Test

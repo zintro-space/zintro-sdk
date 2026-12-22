@@ -19,6 +19,7 @@ await ZintroWidget.open({
   apiOrigin: 'https://api.zintro.space',
   prefill: { email: 'visitor@example.com' },
   pagePath: '/support',
+  chatLocale: 'es',
 })
 
 await ZintroWidget.send({ type: 'open' })

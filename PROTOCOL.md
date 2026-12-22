@@ -42,6 +42,10 @@ and `origin` equal to the `origin` query value the SDK put in the URL.
   widget host is `zintro.space` or `www.zintro.space`, otherwise the widget
   origin unless `apiOrigin` is set.
 - `hide_prefill`: `1` or `0`.
+- `chat_locale`: optional preferred visitor chat language (e.g. `es`, `fr-CA`).
+  The widget validates it against the tenant's enabled languages and uses it as
+  the initial CIYL conversation language; the visitor can still change it in
+  the widget language picker.
 
 ## Native embedded detection
 

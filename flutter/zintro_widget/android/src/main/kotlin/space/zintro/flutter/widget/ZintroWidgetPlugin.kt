@@ -116,6 +116,7 @@ class ZintroWidgetPlugin :
                 pagePath = arguments["pagePath"] as? String,
                 themeColor = arguments["themeColor"] as? String,
                 themeColorEnd = arguments["themeColorEnd"] as? String,
+                chatLocale = arguments["chatLocale"] as? String,
             )
         } catch (error: Exception) {
             result.error("bad-configuration", error.message, null)
