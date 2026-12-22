@@ -7,9 +7,12 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Outline
 import android.net.Uri
 import android.os.Looper
 import android.util.AttributeSet
+import android.view.View
+import android.view.ViewOutlineProvider
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -73,6 +76,7 @@ class ZintroWidgetView @JvmOverloads constructor(
     var autoHandshake: Boolean = true
 
     private var configuration: ZintroWidgetConfiguration? = null
+    private var panelCorners = ZintroWidgetConfiguration.PANEL_CORNERS_ROUNDED
     private var isReady = false
     private val pendingCommands = mutableListOf<ZintroWidgetCommand>()
     private var fallbackScript: String? = null
@@ -86,7 +90,8 @@ class ZintroWidgetView @JvmOverloads constructor(
 
     init {
         addView(webView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        webView.setBackgroundColor(Color.TRANSPARENT)
+        setBackgroundColor(Color.WHITE)
+        webView.setBackgroundColor(Color.WHITE)
         configureWebView()
         configureInsets()
     }
@@ -149,8 +154,38 @@ class ZintroWidgetView @JvmOverloads constructor(
     fun load(configuration: ZintroWidgetConfiguration) {
         if (destroyed) return
         this.configuration = configuration
+        panelCorners = configuration.normalizedPanelCorners
+        applyPanelShape()
         installBridge(configuration)
         webView.loadUrl(ZintroWidgetUrl.build(configuration))
+    }
+
+    private fun applyPanelShape() {
+        if (panelCorners != ZintroWidgetConfiguration.PANEL_CORNERS_ROUNDED) {
+            clipToOutline = false
+            outlineProvider = ViewOutlineProvider.BACKGROUND
+            return
+        }
+        val radius = 26f * resources.displayMetrics.density
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                // Extend the outline below the view so only the top corners
+                // are rounded while the footer stays flush to the screen.
+                outline.setRoundRect(
+                    0,
+                    0,
+                    view.width,
+                    (view.height + radius).toInt(),
+                    radius,
+                )
+            }
+        }
+        clipToOutline = true
+    }
+
+    override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight)
+        applyPanelShape()
     }
 
     private fun installBridge(configuration: ZintroWidgetConfiguration) {

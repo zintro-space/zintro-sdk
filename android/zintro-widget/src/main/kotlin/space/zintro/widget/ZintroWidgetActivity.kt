@@ -98,6 +98,7 @@ class ZintroWidgetActivity : ComponentActivity() {
         private const val EXTRA_PAGE_PATH = "zintro.pagePath"
         private const val EXTRA_THEME_COLOR = "zintro.themeColor"
         private const val EXTRA_THEME_COLOR_END = "zintro.themeColorEnd"
+        private const val EXTRA_PANEL_CORNERS = "zintro.panelCorners"
 
         fun intent(context: Context, configuration: ZintroWidgetConfiguration): Intent =
             Intent(context, ZintroWidgetActivity::class.java).apply {
@@ -109,6 +110,7 @@ class ZintroWidgetActivity : ComponentActivity() {
                 putExtra(EXTRA_PAGE_PATH, configuration.pagePath)
                 putExtra(EXTRA_THEME_COLOR, configuration.themeColor)
                 putExtra(EXTRA_THEME_COLOR_END, configuration.themeColorEnd)
+                putExtra(EXTRA_PANEL_CORNERS, configuration.panelCorners)
                 if (configuration.prefill.isNotEmpty()) {
                     putExtra(
                         EXTRA_PREFILL,
@@ -141,6 +143,8 @@ class ZintroWidgetActivity : ComponentActivity() {
                     pagePath = intent?.getStringExtra(EXTRA_PAGE_PATH),
                     themeColor = intent?.getStringExtra(EXTRA_THEME_COLOR),
                     themeColorEnd = intent?.getStringExtra(EXTRA_THEME_COLOR_END),
+                    panelCorners = intent?.getStringExtra(EXTRA_PANEL_CORNERS)
+                        ?: ZintroWidgetConfiguration.PANEL_CORNERS_ROUNDED,
                 )
             }.getOrNull()
         }

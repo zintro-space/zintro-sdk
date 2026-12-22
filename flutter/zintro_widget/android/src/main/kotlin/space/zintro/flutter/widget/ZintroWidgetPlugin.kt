@@ -117,6 +117,8 @@ class ZintroWidgetPlugin :
                 themeColor = arguments["themeColor"] as? String,
                 themeColorEnd = arguments["themeColorEnd"] as? String,
                 chatLocale = arguments["chatLocale"] as? String,
+                panelCorners = arguments["panelCorners"] as? String
+                    ?: ZintroWidgetConfiguration.PANEL_CORNERS_ROUNDED,
             )
         } catch (error: Exception) {
             result.error("bad-configuration", error.message, null)

@@ -21,6 +21,8 @@ export interface ZintroWidgetOptions {
   themeColorEnd?: string
   /** Preferred chat language (BCP-47 tag, e.g. "es" or "fr-CA") for CIYL. */
   chatLocale?: string
+  /** Top panel shape from the widget setting; defaults to rounded. */
+  panelCorners?: 'rounded' | 'flat'
 }
 
 export type ZintroWidgetEventType = 'ready' | 'minimize' | 'maximize' | 'configForbidden'

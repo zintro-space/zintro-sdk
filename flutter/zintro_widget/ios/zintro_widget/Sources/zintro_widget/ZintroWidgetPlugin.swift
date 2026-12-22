@@ -67,7 +67,8 @@ public class ZintroWidgetPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
                 pagePath: arguments["pagePath"] as? String,
                 themeColor: arguments["themeColor"] as? String,
                 themeColorEnd: arguments["themeColorEnd"] as? String,
-                chatLocale: arguments["chatLocale"] as? String
+                chatLocale: arguments["chatLocale"] as? String,
+                panelCorners: ZintroWidgetPanelCorners(raw: arguments["panelCorners"] as? String)
             )
         } catch {
             result(FlutterError(code: "bad-configuration", message: "\(error)", details: nil))

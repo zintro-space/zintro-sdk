@@ -66,6 +66,16 @@ final class ZintroWidgetConfigurationTests: XCTestCase {
         XCTAssertEqual(configuration.pagePath?.count, 300)
     }
 
+    func testPanelCornersDefaultToRoundedAndAcceptFlat() throws {
+        XCTAssertEqual(try ZintroWidgetConfiguration(publicId: "w").panelCorners, .rounded)
+        XCTAssertEqual(
+            try ZintroWidgetConfiguration(publicId: "w", panelCorners: .flat).panelCorners,
+            .flat
+        )
+        XCTAssertEqual(ZintroWidgetPanelCorners(raw: " FLAT "), .flat)
+        XCTAssertEqual(ZintroWidgetPanelCorners(raw: "square"), .rounded)
+    }
+
     func testNormalizesChatLocale() throws {
         let configuration = try ZintroWidgetConfiguration(
             publicId: "w",

@@ -17,6 +17,7 @@ class ZintroWidgetOptions {
     this.themeColor,
     this.themeColorEnd,
     this.chatLocale,
+    this.panelCorners,
   });
 
   final String publicId;
@@ -29,6 +30,7 @@ class ZintroWidgetOptions {
   final String? themeColor;
   final String? themeColorEnd;
   final String? chatLocale;
+  final String? panelCorners;
 
   Map<String, Object?> toMap() {
     if (publicId.trim().isEmpty) {
@@ -45,6 +47,7 @@ class ZintroWidgetOptions {
       if (themeColor != null) 'themeColor': themeColor,
       if (themeColorEnd != null) 'themeColorEnd': themeColorEnd,
       if (chatLocale != null) 'chatLocale': chatLocale,
+      if (panelCorners != null) 'panelCorners': panelCorners,
     };
   }
 }

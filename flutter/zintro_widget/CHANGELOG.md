@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.5
+
+- Added `panelCorners` (`rounded` default or `flat`) to `ZintroWidgetOptions`
+  so the native sheet/full-screen presentation matches the widget panel setting.
+- Keeps the full-width footer painted through native safe areas.
+
 ## 1.0.2
 
 - Moved the iOS plugin to Flutter's Swift Package Manager layout and resolve

@@ -27,6 +27,10 @@ public enum ZintroWidgetPresenter {
 
         switch style {
         case .sheet:
+            if configuration.panelCorners == .flat {
+                controller.modalPresentationStyle = .fullScreen
+                break
+            }
             controller.modalPresentationStyle = .pageSheet
             if let sheet = controller.sheetPresentationController {
                 sheet.detents = [.medium(), .large()]

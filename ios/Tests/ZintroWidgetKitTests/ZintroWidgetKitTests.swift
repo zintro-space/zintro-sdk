@@ -25,6 +25,26 @@ final class ZintroWidgetWebViewTests: XCTestCase {
         XCTAssertTrue(keyboardPinned, "webview must follow keyboardLayoutGuide.top")
     }
 
+    func testFooterUsesFullHeightBelowKeyboardGuide() throws {
+        let configuration = try ZintroWidgetConfiguration(publicId: "abc")
+        let view = makeView(configuration: configuration)
+        if #available(iOS 17.0, *) {
+            XCTAssertFalse(view.keyboardLayoutGuide.usesBottomSafeArea)
+        }
+        XCTAssertEqual(view.webView.backgroundColor, .white)
+    }
+
+    func testPanelCornersSwitchPresentationStyle() throws {
+        let rounded = ZintroWidgetViewController(
+            configuration: try ZintroWidgetConfiguration(publicId: "abc")
+        )
+        XCTAssertEqual(rounded.modalPresentationStyle, .pageSheet)
+        let flat = ZintroWidgetViewController(
+            configuration: try ZintroWidgetConfiguration(publicId: "abc", panelCorners: .flat)
+        )
+        XCTAssertEqual(flat.modalPresentationStyle, .fullScreen)
+    }
+
     func testKeyboardDoesNotAddASecondContentInset() throws {
         let configuration = try ZintroWidgetConfiguration(publicId: "abc")
         let view = makeView(configuration: configuration)

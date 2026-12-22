@@ -74,6 +74,7 @@ covers this marker.
 | `apiOrigin`    | `https://api.zintro.space` when the widget host is `zintro.space`/`www.zintro.space`, otherwise the widget origin | Always sent as `api_origin` (mirrors `widget.js`)                                                                |
 | `siteOrigin`   | `https://localhost`                                                                                               | Sent as `origin`; the API allow-lists the native loopback origins. Capacitor iOS passes `capacitor://localhost`. |
 | `chatLocale`   | unset                                                                                                             | Optional BCP-47 chat language (e.g. `es`, `fr-CA`) sent as `chat_locale` for CIYL; the widget falls back to tenant defaults. |
+| `panelCorners` | `rounded`                                                                                                         | Top panel shape from widget settings: `rounded` matches the SDK sheet; `flat` presents edge-to-edge without rounded top corners. |
 
 ## Support matrix
 

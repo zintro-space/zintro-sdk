@@ -110,6 +110,19 @@ class ZintroWidgetConfigurationTest {
     }
 
     @Test
+    fun `normalizes panel corners`() {
+        assertEquals("rounded", ZintroWidgetConfiguration(publicId = "w").normalizedPanelCorners)
+        assertEquals(
+            "flat",
+            ZintroWidgetConfiguration(publicId = "w", panelCorners = " FLAT ").normalizedPanelCorners,
+        )
+        assertEquals(
+            "rounded",
+            ZintroWidgetConfiguration(publicId = "w", panelCorners = "square").normalizedPanelCorners,
+        )
+    }
+
+    @Test
     fun `normalizes chat locale`() {
         val configuration = ZintroWidgetConfiguration(publicId = "w", chatLocale = " ES-mx ")
         assertEquals("es-mx", configuration.normalizedChatLocale)

@@ -30,6 +30,7 @@ void main() {
         prefill: {'email': 'a@example.com'},
         hidePrefill: true,
         chatLocale: 'es',
+        panelCorners: 'flat',
       ),
     );
     expect(calls.single.method, 'open');
@@ -39,6 +40,7 @@ void main() {
     expect(arguments['hidePrefill'], true);
     expect(arguments['prefill'], {'email': 'a@example.com'});
     expect(arguments['chatLocale'], 'es');
+    expect(arguments['panelCorners'], 'flat');
   });
 
   test('close and send use the same channel', () async {

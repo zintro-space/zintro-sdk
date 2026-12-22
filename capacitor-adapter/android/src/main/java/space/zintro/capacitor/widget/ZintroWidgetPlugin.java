@@ -79,7 +79,8 @@ public class ZintroWidgetPlugin extends Plugin {
                 call.getString("pagePath"),
                 call.getString("themeColor"),
                 call.getString("themeColorEnd"),
-                call.getString("chatLocale")
+                call.getString("chatLocale"),
+                valueOr(call.getString("panelCorners"), ZintroWidgetConfiguration.PANEL_CORNERS_ROUNDED)
             );
             getActivity().runOnUiThread(() -> showWidget(configuration));
             call.resolve();

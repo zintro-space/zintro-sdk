@@ -1,5 +1,18 @@
 import Foundation
 
+/// Shape of the top of the widget panel. Rounded matches the native sheet;
+/// flat removes the top rounding on both the SDK and embedded widget.
+public enum ZintroWidgetPanelCorners: String, Equatable, Sendable {
+    case rounded
+    case flat
+
+    public init(raw: String?) {
+        self = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "flat"
+            ? .flat
+            : .rounded
+    }
+}
+
 /// Everything a native host needs to render the ZinTro support widget.
 ///
 /// The widget UI stays in the web bundle; this type only carries the values
@@ -33,6 +46,8 @@ public struct ZintroWidgetConfiguration: Equatable, Sendable {
     public let themeColorEnd: String?
     /// Preferred chat language (BCP-47 tag, e.g. "es" or "fr-CA"), sent as `chat_locale`.
     public let chatLocale: String?
+    /// Top panel shape controlled by the tenant widget settings (default rounded).
+    public let panelCorners: ZintroWidgetPanelCorners
 
     public init(
         publicId: String,
@@ -44,7 +59,8 @@ public struct ZintroWidgetConfiguration: Equatable, Sendable {
         pagePath: String? = nil,
         themeColor: String? = nil,
         themeColorEnd: String? = nil,
-        chatLocale: String? = nil
+        chatLocale: String? = nil,
+        panelCorners: ZintroWidgetPanelCorners = .rounded
     ) throws {
         let trimmedId = publicId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedId.isEmpty else {
@@ -74,6 +90,7 @@ public struct ZintroWidgetConfiguration: Equatable, Sendable {
         self.themeColor = themeColor
         self.themeColorEnd = themeColorEnd
         self.chatLocale = Self.normalizedChatLocale(chatLocale)
+        self.panelCorners = panelCorners
     }
 
     /// Mirrors the web loader: the production site talks to `api.zintro.space`,

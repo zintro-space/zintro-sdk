@@ -40,7 +40,8 @@ public class ZintroWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
                 pagePath: call.getString("pagePath"),
                 themeColor: call.getString("themeColor"),
                 themeColorEnd: call.getString("themeColorEnd"),
-                chatLocale: call.getString("chatLocale")
+                chatLocale: call.getString("chatLocale"),
+                panelCorners: ZintroWidgetPanelCorners(raw: call.getString("panelCorners"))
             )
         } catch {
             call.reject("Invalid widget configuration: \(error)")

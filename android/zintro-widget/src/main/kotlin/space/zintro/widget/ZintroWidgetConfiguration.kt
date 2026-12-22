@@ -19,6 +19,7 @@ data class ZintroWidgetConfiguration(
     val themeColor: String? = null,
     val themeColorEnd: String? = null,
     val chatLocale: String? = null,
+    val panelCorners: String = PANEL_CORNERS_ROUNDED,
 ) {
     init {
         require(publicId.isNotBlank()) { "publicId must not be blank" }
@@ -55,6 +56,14 @@ data class ZintroWidgetConfiguration(
     val normalizedPagePath: String?
         get() = pagePath?.trim()?.take(MAXIMUM_PAGE_PATH_LENGTH)?.takeIf { it.isNotEmpty() }
 
+    /** Rounded matches the native sheet; flat removes the top corners. */
+    val normalizedPanelCorners: String
+        get() = if (panelCorners.trim().lowercase() == PANEL_CORNERS_FLAT) {
+            PANEL_CORNERS_FLAT
+        } else {
+            PANEL_CORNERS_ROUNDED
+        }
+
     /** Preferred chat language tag, validated and bounded before becoming a query value. */
     val normalizedChatLocale: String?
         get() = chatLocale
@@ -71,6 +80,8 @@ data class ZintroWidgetConfiguration(
          * origins for every tenant (see app/Toolkit/Widget/widgetOrigins.ts).
          */
         const val DEFAULT_SITE_ORIGIN = "https://localhost"
+        const val PANEL_CORNERS_ROUNDED = "rounded"
+        const val PANEL_CORNERS_FLAT = "flat"
         const val MAXIMUM_PUBLIC_ID_LENGTH = 256
         const val MAXIMUM_SITE_ORIGIN_LENGTH = 2048
         const val MAXIMUM_PREFILL_ENTRIES = 32

@@ -71,6 +71,13 @@ public final class ZintroWidgetWebView: UIView {
         webView.allowsBackForwardNavigationGestures = false
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.scrollView.keyboardDismissMode = .interactive
+        // Let the footer paint through the home-indicator area; the page's
+        // safe-area padding keeps the footer copy above the indicator.
+        if #available(iOS 17.0, *) {
+            keyboardLayoutGuide.usesBottomSafeArea = false
+        }
+        webView.backgroundColor = .white
+        webView.scrollView.backgroundColor = .white
         webView.scrollView.alwaysBounceVertical = false
         webView.scrollView.bounces = false
         if #available(iOS 16.4, *) {

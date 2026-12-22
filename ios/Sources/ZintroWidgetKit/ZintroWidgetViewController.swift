@@ -28,7 +28,7 @@ public final class ZintroWidgetViewController: UIViewController {
         self.configuration = configuration
         self.widgetView = ZintroWidgetWebView(configuration: configuration)
         super.init(nibName: nil, bundle: nil)
-        modalPresentationStyle = .pageSheet
+        modalPresentationStyle = configuration.panelCorners == .flat ? .fullScreen : .pageSheet
     }
 
     @available(*, unavailable)
@@ -38,7 +38,9 @@ public final class ZintroWidgetViewController: UIViewController {
 
     public override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemBackground
+        // The widget panel is always light; matching the footer background
+        // avoids a dark strip under the home indicator on the native host.
+        view.backgroundColor = .white
 
         widgetView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(widgetView)
@@ -77,6 +79,9 @@ public final class ZintroWidgetViewController: UIViewController {
     /// this controller directly (Capacitor, Flutter) instead of via
     /// `ZintroWidgetPresenter`.
     private func configureSheetIfNeeded() {
+        guard configuration.panelCorners == .rounded else {
+            return
+        }
         guard let sheet = sheetPresentationController, sheet.detents.count < 2 else {
             return
         }
