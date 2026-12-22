@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.6
+
+- Android/Capacitor/Flutter hosts now send status-bar, navigation-bar, and
+  keyboard insets through the native bridge so widget headers/footers stay
+  clear of system bars and the composer stays above the IME. System bar icons
+  stay dark over the light widget chrome.
+
 ## 1.0.5
 
 - Added `panelCorners` (`rounded` default or `flat`) to `ZintroWidgetOptions`

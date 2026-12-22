@@ -36,6 +36,7 @@ public enum ZintroWidgetCommand: Equatable, Sendable {
         themeColorEnd: String?,
         pagePath: String?
     )
+    case safeArea(top: Int, bottom: Int, keyboardOpen: Bool)
 
     public var payload: [String: Any] {
         switch self {
@@ -54,6 +55,13 @@ public enum ZintroWidgetCommand: Equatable, Sendable {
                 payload["pagePath"] = String(pagePath.prefix(300))
             }
             return payload
+        case let .safeArea(top, bottom, keyboardOpen):
+            return [
+                "type": "zintro-widget-safe-area",
+                "safeTop": min(500, max(0, top)),
+                "safeBottom": min(500, max(0, bottom)),
+                "keyboardOpen": keyboardOpen,
+            ]
         }
     }
 

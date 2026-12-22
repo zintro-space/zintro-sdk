@@ -6,7 +6,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.view.WindowCompat
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.net.Uri
@@ -37,7 +36,7 @@ class ZintroWidgetActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
+        ZintroWidgetSystemBars.configure(window)
 
         val configuration = readConfiguration(intent)
         if (configuration == null) {
@@ -59,6 +58,7 @@ class ZintroWidgetActivity : ComponentActivity() {
         }
         widgetView = view
         setContentView(view)
+        view.requestApplyInsets()
         view.load(configuration)
 
         onBackPressedDispatcher.addCallback(this) {

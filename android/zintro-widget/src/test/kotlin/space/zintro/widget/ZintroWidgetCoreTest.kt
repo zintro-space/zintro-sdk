@@ -249,6 +249,22 @@ class ZintroWidgetCommandTest {
     }
 
     @Test
+    fun `safe area command payload clamps insets`() {
+        val json = JSONObject(
+            ZintroWidgetCommand.SafeArea(top = 48, bottom = 96, keyboardOpen = true).toJson(),
+        )
+        assertEquals("zintro-widget-safe-area", json.getString("type"))
+        assertEquals(48, json.getInt("safeTop"))
+        assertEquals(96, json.getInt("safeBottom"))
+        assertTrue(json.getBoolean("keyboardOpen"))
+        val clamped = JSONObject(
+            ZintroWidgetCommand.SafeArea(top = -4, bottom = 900).toJson(),
+        )
+        assertEquals(0, clamped.getInt("safeTop"))
+        assertEquals(500, clamped.getInt("safeBottom"))
+    }
+
+    @Test
     fun `serializes command to javascript`() {
         val script = ZintroWidgetCommand.Open.toJavaScript()
         assertTrue(script.startsWith("window.__zintroNativeReceive("))

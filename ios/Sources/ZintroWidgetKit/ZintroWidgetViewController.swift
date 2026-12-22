@@ -23,6 +23,7 @@ public final class ZintroWidgetViewController: UIViewController {
     public var expandsOnMaximize = true
     /// When true (default) `zintro-widget-minimize` dismisses the panel.
     public var minimizeDismisses = true
+    private var lastSafeArea: (top: Int, bottom: Int)?
 
     public init(configuration: ZintroWidgetConfiguration) {
         self.configuration = configuration
@@ -66,6 +67,22 @@ public final class ZintroWidgetViewController: UIViewController {
         // to be presented, so wire the swipe-down delegate here.
         presentationController?.delegate = self
         configureSheetIfNeeded()
+    }
+
+    public override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        sendSafeArea()
+    }
+
+    private func sendSafeArea() {
+        let insets = view.safeAreaInsets
+        let top = Int(insets.top.rounded())
+        let bottom = Int(insets.bottom.rounded())
+        if let last = lastSafeArea, last.top == top, last.bottom == bottom {
+            return
+        }
+        lastSafeArea = (top, bottom)
+        widgetView.send(.safeArea(top: top, bottom: bottom, keyboardOpen: false))
     }
 
     public override func viewDidDisappear(_ animated: Bool) {

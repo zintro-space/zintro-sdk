@@ -14,7 +14,6 @@ import android.webkit.WebChromeClient;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
-import androidx.core.view.WindowCompat;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -29,6 +28,7 @@ import java.util.Map;
 import space.zintro.widget.ZintroWidgetCommand;
 import space.zintro.widget.ZintroWidgetConfiguration;
 import space.zintro.widget.ZintroWidgetEvent;
+import space.zintro.widget.ZintroWidgetSystemBars;
 import space.zintro.widget.ZintroWidgetView;
 
 @CapacitorPlugin(name = "ZintroWidget")
@@ -180,7 +180,7 @@ public class ZintroWidgetPlugin extends Plugin {
         if (window != null) {
             window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            WindowCompat.setDecorFitsSystemWindows(window, false);
+            ZintroWidgetSystemBars.configure(window);
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
         // Dialog dismiss listeners fire asynchronously, so only clear the
@@ -199,6 +199,7 @@ public class ZintroWidgetPlugin extends Plugin {
         next.show();
         dialog = next;
         widgetView = view;
+        view.requestApplyInsets();
         view.load(configuration);
     }
 

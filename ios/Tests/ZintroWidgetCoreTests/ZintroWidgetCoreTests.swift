@@ -251,6 +251,17 @@ final class ZintroWidgetMessageTests: XCTestCase {
         XCTAssertNil(payload["pagePath"])
     }
 
+    func testSafeAreaCommandPayloadClampsInsets() {
+        let payload = ZintroWidgetCommand.safeArea(top: 59, bottom: 34, keyboardOpen: true).payload
+        XCTAssertEqual(payload["type"] as? String, "zintro-widget-safe-area")
+        XCTAssertEqual(payload["safeTop"] as? Int, 59)
+        XCTAssertEqual(payload["safeBottom"] as? Int, 34)
+        XCTAssertEqual(payload["keyboardOpen"] as? Bool, true)
+        let clamped = ZintroWidgetCommand.safeArea(top: -5, bottom: 900, keyboardOpen: false).payload
+        XCTAssertEqual(clamped["safeTop"] as? Int, 0)
+        XCTAssertEqual(clamped["safeBottom"] as? Int, 500)
+    }
+
     func testSerializesCommandToJavaScript() throws {
         let script = try XCTUnwrap(ZintroWidgetJavaScript.command(.open))
         XCTAssertTrue(script.hasPrefix("window.__zintroNativeReceive("))

@@ -13,6 +13,12 @@ sealed class ZintroWidgetCommand {
         val pagePath: String? = null,
     ) : ZintroWidgetCommand()
 
+    data class SafeArea(
+        val top: Int = 0,
+        val bottom: Int = 0,
+        val keyboardOpen: Boolean = false,
+    ) : ZintroWidgetCommand()
+
     fun toJson(): String = when (this) {
         Open -> JSONObject().put("type", "zintro-widget-open").toString()
         is Prefill -> JSONObject().apply {
@@ -24,6 +30,12 @@ sealed class ZintroWidgetCommand {
             }
             if (pagePath != null) put("pagePath", pagePath.take(300))
         }.toString()
+        is SafeArea -> JSONObject()
+            .put("type", "zintro-widget-safe-area")
+            .put("safeTop", top.coerceIn(0, 500))
+            .put("safeBottom", bottom.coerceIn(0, 500))
+            .put("keyboardOpen", keyboardOpen)
+            .toString()
     }
 
     /** Commands can be built directly, so cap values here as well. */

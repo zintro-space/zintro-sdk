@@ -85,6 +85,12 @@ class ZintroWidgetView @JvmOverloads constructor(
     private var statusBarInset = 0
     private var navigationBarInset = 0
     private var imeInset = 0
+    private var safeTop = 0
+    private var safeBottom = 0
+    private var keyboardOpen = false
+    private var lastSafeTop = -1
+    private var lastSafeBottom = -1
+    private var lastKeyboardOpen = false
     private val bridgeInstalled = AtomicBoolean(false)
     private var destroyed = false
 
@@ -94,6 +100,11 @@ class ZintroWidgetView @JvmOverloads constructor(
         webView.setBackgroundColor(Color.WHITE)
         configureWebView()
         configureInsets()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        ViewCompat.requestApplyInsets(this)
     }
 
     private fun configureWebView() {
@@ -141,13 +152,26 @@ class ZintroWidgetView @JvmOverloads constructor(
 
     private fun applyInsets() {
         val top = if (applySystemBarInsets) statusBarInset else 0
-        val bottom = when {
-            applyImeInsets -> max(imeInset, if (applySystemBarInsets) navigationBarInset else 0)
-            applySystemBarInsets -> navigationBarInset
-            else -> 0
+        val imeVisible = applyImeInsets && imeInset > 0
+        val bottom = if (applySystemBarInsets && !imeVisible) navigationBarInset else 0
+        val bottomMargin = if (applyImeInsets) imeInset else 0
+        val params = webView.layoutParams as LayoutParams
+        if (params.bottomMargin != bottomMargin) {
+            params.bottomMargin = bottomMargin
+            webView.layoutParams = params
         }
-        if (webView.paddingTop == top && webView.paddingBottom == bottom) return
-        webView.setPadding(0, top, 0, bottom)
+        safeTop = top
+        safeBottom = bottom
+        keyboardOpen = imeVisible
+        val changed = lastSafeTop != safeTop ||
+            lastSafeBottom != safeBottom ||
+            lastKeyboardOpen != keyboardOpen
+        lastSafeTop = safeTop
+        lastSafeBottom = safeBottom
+        lastKeyboardOpen = keyboardOpen
+        if (changed && isReady) {
+            evaluate(ZintroWidgetCommand.SafeArea(safeTop, safeBottom, keyboardOpen))
+        }
     }
 
     /** Installs the bridge and loads the widget page for [configuration]. */
@@ -252,6 +276,7 @@ class ZintroWidgetView @JvmOverloads constructor(
         if (destroyed) return
         if (event == ZintroWidgetEvent.Ready) {
             isReady = true
+            evaluate(ZintroWidgetCommand.SafeArea(safeTop, safeBottom, keyboardOpen))
             val queued = pendingCommands.toList()
             pendingCommands.clear()
             queued.forEach(::evaluate)

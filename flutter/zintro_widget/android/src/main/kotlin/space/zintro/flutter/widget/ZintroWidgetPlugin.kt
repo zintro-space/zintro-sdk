@@ -8,7 +8,6 @@ import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup
 import android.view.WindowManager
-import androidx.core.view.WindowCompat
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -18,6 +17,7 @@ import io.flutter.plugin.common.MethodChannel
 import space.zintro.widget.ZintroWidgetCommand
 import space.zintro.widget.ZintroWidgetConfiguration
 import space.zintro.widget.ZintroWidgetEvent
+import space.zintro.widget.ZintroWidgetSystemBars
 import space.zintro.widget.ZintroWidgetView
 
 class ZintroWidgetPlugin :
@@ -177,7 +177,7 @@ class ZintroWidgetPlugin :
         next.window?.apply {
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            WindowCompat.setDecorFitsSystemWindows(this, false)
+            ZintroWidgetSystemBars.configure(this)
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
         // Dialog dismiss listeners fire asynchronously, so only clear the
@@ -195,6 +195,7 @@ class ZintroWidgetPlugin :
         next.show()
         dialog = next
         widgetView = view
+        view.requestApplyInsets()
         view.load(configuration)
     }
 
