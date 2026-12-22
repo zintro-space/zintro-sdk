@@ -11,7 +11,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "FlutterFramework", path: "../FlutterFramework"),
-        .package(url: "https://github.com/zintro-space/zintro-sdk.git", from: "1.0.5")
+        .package(url: "https://github.com/zintro-space/zintro-sdk.git", from: "1.0.6")
     ],
     targets: [
         .target(
