@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "space.zintro"
-version = "1.0.7"
+version = "1.0.8"
 
 android {
     namespace = "space.zintro.widget"
