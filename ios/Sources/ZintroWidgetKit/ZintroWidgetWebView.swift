@@ -85,6 +85,8 @@ public final class ZintroWidgetWebView: UIView {
         webView.allowsBackForwardNavigationGestures = false
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.scrollView.keyboardDismissMode = .interactive
+        webView.scrollView.delegate = self
+        lockZoom()
         // Let the footer paint through the home-indicator area; the page's
         // safe-area padding keeps the footer copy above the indicator.
         if #available(iOS 17.0, *) {
@@ -114,6 +116,27 @@ public final class ZintroWidgetWebView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not supported")
+    }
+
+    /// Keeps the native widget panel fixed at 1x. Native WebViews otherwise
+    /// magnify on pinch/double-tap even when the web bundle is sized for a
+    /// phone; disabling both the scroll view scale and page zoom keeps the
+    /// panel unzoomable like the Capacitor shell.
+    private func lockZoom() {
+        webView.pageZoom = 1
+        let scrollView = webView.scrollView
+        scrollView.minimumZoomScale = 1
+        scrollView.maximumZoomScale = 1
+        scrollView.bouncesZoom = false
+        scrollView.pinchGestureRecognizer?.isEnabled = false
+        for recognizer in scrollView.gestureRecognizers ?? [] {
+            if let tap = recognizer as? UITapGestureRecognizer, tap.numberOfTapsRequired >= 2 {
+                tap.isEnabled = false
+            }
+        }
+        if scrollView.zoomScale != 1 {
+            scrollView.setZoomScale(1, animated: false)
+        }
     }
 
     /// Loads the widget once. Repeated calls are ignored.
@@ -186,6 +209,10 @@ extension ZintroWidgetWebView: WKNavigationDelegate {
         resetBridgeState()
     }
 
+    public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        lockZoom()
+    }
+
     public func webView(
         _ webView: WKWebView,
         decidePolicyFor navigationAction: WKNavigationAction,
@@ -246,6 +273,19 @@ extension ZintroWidgetWebView: WKNavigationDelegate {
         } else {
             UIApplication.shared.open(url)
         }
+    }
+}
+
+// MARK: - Zoom policy
+
+extension ZintroWidgetWebView: UIScrollViewDelegate {
+    public func viewForZooming(in scrollView: UIScrollView) -> UIView? {
+        nil
+    }
+
+    public func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+        scrollView.pinchGestureRecognizer?.isEnabled = false
+        scrollView.setZoomScale(1, animated: false)
     }
 }
 

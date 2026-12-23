@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.8
+
+- Preserved supplied `prefill` values when `hidePrefill` is true so hidden
+  visitor fields are stored and submitted instead of being dropped.
+- Locked native widget WebViews to 1x zoom on iOS and Android.
+- Added direct native bridge emit and zoom-lock viewport handling for reliable
+  widget close/minimize notices.
+
 ## 1.0.7
 
 - Calls and voice notes now use shared microphone constraints for echo

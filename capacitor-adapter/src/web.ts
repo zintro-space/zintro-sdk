@@ -138,7 +138,7 @@ export class ZintroWidgetWeb extends WebPlugin implements ZintroWidgetPlugin {
     if (options === null) return
     void this.send({
       type: 'prefill',
-      prefill: options.hidePrefill === true ? {} : options.prefill ?? {},
+      prefill: options.prefill ?? {},
       themeColor: options.themeColor,
       themeColorEnd: options.themeColorEnd,
       pagePath: pagePathOf(options.pagePath),

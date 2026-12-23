@@ -64,7 +64,10 @@ changed.
 By default the view sends the configuration prefill and `open` as soon as the
 page reports `ready`; set `view.autoHandshake = false` to drive that
 handshake yourself with `view.send(...)`. Commands sent before `ready` queue,
-including across page reloads.
+including across page reloads. The view always sends supplied prefill values
+even when `hidePrefill = true` (the flag only hides those fields in the panel),
+and its WebView zoom support/controls are disabled so pinch and double-tap
+cannot scale the widget.
 
 ## Defaults
 

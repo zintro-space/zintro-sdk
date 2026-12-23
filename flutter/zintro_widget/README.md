@@ -34,7 +34,8 @@ the keyboard, so the composer stays above the keypad. Android requires
 `minSdk 24`. Calls and voice notes request the shared browser voice-processing
 constraints, and the native hosts move the audio session into iOS voice-chat /
 Android communication mode while capturing and restore it when the widget
-closes.
+closes. Native WebView zoom is locked to 1x. `hidePrefill: true` only hides
+supplied fields; their prefill values are still stored and submitted.
 
 `widgetOrigin` defaults to `https://zintro.space`, `apiOrigin` to
 `https://api.zintro.space` for that host (otherwise the widget origin), and

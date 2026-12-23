@@ -37,7 +37,9 @@ capturing, restoring the previous audio mode on close.
 `widgetOrigin` defaults to `https://zintro.space`, `apiOrigin` to
 `https://api.zintro.space` for that host (otherwise the widget origin), and
 `siteOrigin` to `capacitor://localhost` on iOS / `https://localhost` on Android
-(Capacitor's native origins are allow-listed by the API).
+(Capacitor's native origins are allow-listed by the API). `hidePrefill: true`
+hides supplied visitor fields in the panel but still forwards `prefill` so the
+values are stored and submitted; native WebView zoom is locked to 1x.
 
 ## Installing in a Capacitor app
 

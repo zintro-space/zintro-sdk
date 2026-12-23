@@ -76,6 +76,22 @@ covers this marker.
 | `chatLocale`   | unset                                                                                                             | Optional BCP-47 chat language (e.g. `es`, `fr-CA`) sent as `chat_locale` for CIYL; the widget falls back to tenant defaults. |
 | `panelCorners` | `rounded`                                                                                                         | Top panel shape from widget settings: `rounded` matches the SDK sheet; `flat` presents edge-to-edge without rounded top corners. |
 
+## Zoom, prefill and close behavior
+
+- Native WebViews are locked to 1x: iOS disables `WKWebView.pageZoom` and
+  `UIScrollView` magnification/pinch/double-tap, and Android disables WebView
+  zoom support/controls. The document-start shim also enforces
+  `user-scalable=no`, `maximum-scale=1` and `touch-action: pan-x pan-y` inside
+  the SDK WebView; browser embeds keep pinch zoom for accessibility.
+- `hidePrefill` only adds `hide_prefill=1` to the widget URL. The iOS,
+  Android and Capacitor-web hosts always send the supplied `prefill` values on
+  `ready`, so hidden identity fields are stored and submitted with the
+  conversation instead of being discarded.
+- The shared shim exposes `window.__zintroNativeEmit(data)` (allow-listed to
+  the four widget-to-host events) so host notices — including close/minimize —
+  go straight to native without relying on a same-window `postMessage`; it
+  keeps the self-post listener for backward compatibility.
+
 ## Microphone quality
 
 Calls and voice notes request the browser's voice-processing constraints through
@@ -105,9 +121,9 @@ availability still depends on the OS/browser and routing hardware.
 
 | Part                 | Check                                                           | Status                               |
 | -------------------- | --------------------------------------------------------------- | ------------------------------------ |
-| iOS core             | `swift test` (33 tests)                                         | passing                              |
-| iOS UIKit            | `xcodebuild -scheme ZintroSDK-Package test` (simulator)         | 15 kit tests passing                 |
-| Android              | `./gradlew :zintro-widget:testDebugUnitTest` (37 tests)         | passing                              |
+| iOS core             | `swift test` (34 tests)                                         | passing                              |
+| iOS UIKit            | `xcodebuild -scheme ZintroSDK-Package test` (simulator)         | 19 kit tests passing                 |
+| Android              | `./gradlew :zintro-widget:testDebugUnitTest` (40 tests)         | passing                              |
 | Android lint         | `./gradlew :zintro-widget:lintDebug`                            | passing                              |
 | Bridge parity        | `node scripts/check-bridge-parity.mjs`                          | matching                             |
 | Capacitor TS         | `npx tsc --noEmit`                                              | passing                              |
@@ -121,6 +137,10 @@ availability still depends on the OS/browser and routing hardware.
 
 1. Open the widget with a public id that allows that native origin, confirm
    `ready` fires, prefill/open runs and the chat panel matches the web embed.
+   With `hidePrefill: true` and supplied name/email/id, confirm those fields are
+   hidden but still stored and sent with the conversation. Tap the header
+   close X and confirm the native panel dismisses. Pinch/double-tap the panel
+   and confirm the scale stays at 1x.
 2. Focus the composer on iOS (hardware/software keyboard) and Android
    (`adb shell input text` / IME switch): the keypad must not cover the
    composer, header is not pushed off-screen, and width does not change.

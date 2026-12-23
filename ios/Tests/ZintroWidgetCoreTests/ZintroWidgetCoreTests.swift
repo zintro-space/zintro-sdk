@@ -304,6 +304,14 @@ final class ZintroWidgetBridgeTests: XCTestCase {
         XCTAssertTrue(script.contains("new URLSearchParams(window.location.search).get('origin')"))
     }
 
+    func testExportsDirectNativeEmitAndLocksZoom() {
+        XCTAssertTrue(script.contains("window.__zintroNativeEmit = emitWidgetMessage"))
+        XCTAssertTrue(script.contains("function emitWidgetMessage(data)"))
+        XCTAssertTrue(script.contains("touch-action: pan-x pan-y"))
+        XCTAssertTrue(script.contains("maximum-scale=1, user-scalable=no"))
+        XCTAssertTrue(script.contains("DOMContentLoaded"))
+    }
+
     func testDoesNotLogOrEval() {
         XCTAssertFalse(script.contains("console."))
         XCTAssertFalse(script.contains("eval("))

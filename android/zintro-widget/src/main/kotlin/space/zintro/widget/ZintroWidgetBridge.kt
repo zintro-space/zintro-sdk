@@ -28,6 +28,47 @@ object ZintroWidgetBridge {
             'zintro-widget-maximize': true,
             'zintro-widget-config-forbidden': true
           };
+          function lockZoom() {
+            try {
+              var root = document.head || document.documentElement;
+              if (!root) {
+                document.addEventListener('DOMContentLoaded', lockZoom, { once: true });
+                return;
+              }
+              var style = document.createElement('style');
+              style.textContent = 'html, body, * { touch-action: pan-x pan-y !important; -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !important; }';
+              root.appendChild(style);
+              var enforceViewport = function () {
+                try {
+                  var metas = document.querySelectorAll('meta[name="viewport"]');
+                  if (metas.length === 0) {
+                    var created = document.createElement('meta');
+                    created.setAttribute('name', 'viewport');
+                    created.setAttribute('content', 'width=device-width, initial-scale=1.0, viewport-fit=cover');
+                    (document.head || document.documentElement).appendChild(created);
+                    metas = [created];
+                  }
+                  for (var index = 0; index < metas.length; index += 1) {
+                    var meta = metas[index];
+                    var content = meta.getAttribute('content') || 'width=device-width, initial-scale=1.0, viewport-fit=cover';
+                    var hasMaximum = /(?:^|,)\s*maximum-scale\s*=\s*1(?:\.0+)?\s*(?:,|$)/i.test(content);
+                    var hasNoScale = /(?:^|,)\s*user-scalable\s*=\s*no\s*(?:,|$)/i.test(content);
+                    if (hasMaximum && hasNoScale) { continue; }
+                    var base = content
+                      .replace(/(?:^|,)\s*maximum-scale\s*=\s*[^,]*/ig, '')
+                      .replace(/(?:^|,)\s*user-scalable\s*=\s*[^,]*/ig, '')
+                      .replace(/^,\s*/, '');
+                    meta.setAttribute('content', (base ? base + ', ' : '') + 'maximum-scale=1, user-scalable=no');
+                  }
+                } catch (error) {}
+              };
+              enforceViewport();
+              if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', enforceViewport, { once: true });
+                window.addEventListener('load', enforceViewport, { once: true });
+              }
+            } catch (error) {}
+          }
           function post(payload) {
             try {
               var handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.zintroWidget;
@@ -44,16 +85,22 @@ object ZintroWidgetBridge {
             try { return new URLSearchParams(window.location.search).get('origin') || ''; }
             catch (error) { return ''; }
           }
-          window.addEventListener('message', function (event) {
-            var data = event.data;
+          function emitWidgetMessage(data) {
             if (!data || typeof data !== 'object' || typeof data.type !== 'string') { return; }
             if (!forwarded[data.type]) { return; }
-            if (event.source !== window.parent && event.source !== window) { return; }
             var payload = { kind: 'widget', data: { type: data.type } };
             if (typeof data.publicId === 'string' && data.publicId.length > 0) {
               payload.data.publicId = data.publicId.slice(0, 200);
             }
             post(payload);
+          }
+          window.__zintroNativeEmit = emitWidgetMessage;
+          window.addEventListener('message', function (event) {
+            var data = event.data;
+            if (!data || typeof data !== 'object' || typeof data.type !== 'string') { return; }
+            if (!forwarded[data.type]) { return; }
+            if (event.source !== window.parent && event.source !== window) { return; }
+            emitWidgetMessage(data);
           }, true);
           window.__zintroNativeReceive = function (payload) {
             var data = payload;
@@ -69,6 +116,7 @@ object ZintroWidgetBridge {
               }));
             } catch (error) {}
           };
+          lockZoom();
         })();
     """.trimIndent()
 }

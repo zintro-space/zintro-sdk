@@ -124,7 +124,7 @@ public final class ZintroWidgetViewController: UIViewController {
         }
     }
 
-    private func handle(_ event: ZintroWidgetEvent) {
+    func handle(_ event: ZintroWidgetEvent) {
         switch event {
         case .ready:
             sendPrefill()
@@ -140,17 +140,25 @@ public final class ZintroWidgetViewController: UIViewController {
     }
 
     private func sendPrefill() {
-        let hasTheme = configuration.themeColor != nil && configuration.themeColorEnd != nil
-        guard !configuration.prefill.isEmpty || hasTheme || configuration.pagePath != nil else {
+        guard let command = handshakePrefillCommand() else {
             return
         }
-        widgetView.send(
-            .prefill(
-                prefill: configuration.hidePrefill ? [:] : configuration.prefill,
-                themeColor: configuration.themeColor,
-                themeColorEnd: configuration.themeColorEnd,
-                pagePath: configuration.pagePath
-            )
+        widgetView.send(command)
+    }
+
+    /// The prefill command sent on `ready`. `hidePrefill` only controls the
+    /// `hide_prefill` URL flag (and therefore which fields are hidden); it
+    /// must never erase the values the host supplied for storage and submit.
+    func handshakePrefillCommand() -> ZintroWidgetCommand? {
+        let hasTheme = configuration.themeColor != nil && configuration.themeColorEnd != nil
+        guard !configuration.prefill.isEmpty || hasTheme || configuration.pagePath != nil else {
+            return nil
+        }
+        return .prefill(
+            prefill: configuration.prefill,
+            themeColor: configuration.themeColor,
+            themeColorEnd: configuration.themeColorEnd,
+            pagePath: configuration.pagePath
         )
     }
 

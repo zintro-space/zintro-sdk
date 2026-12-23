@@ -123,6 +123,9 @@ class ZintroWidgetView @JvmOverloads constructor(
             allowContentAccess = false
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
             cacheMode = WebSettings.LOAD_DEFAULT
             userAgentString = "$userAgentString ZintroWidgetAndroid/${ZintroWidgetBridge.SCRIPT_VERSION}"
         }
@@ -293,19 +296,7 @@ class ZintroWidgetView @JvmOverloads constructor(
 
     private fun sendHandshake() {
         val configuration = configuration ?: return
-        val hasTheme = configuration.themeColor != null && configuration.themeColorEnd != null
-        val hasPagePath = configuration.normalizedPagePath != null
-        val prefill = if (configuration.hidePrefill) emptyMap() else configuration.normalizedPrefill
-        if (prefill.isNotEmpty() || hasTheme || hasPagePath) {
-            evaluate(
-                ZintroWidgetCommand.Prefill(
-                    prefill = prefill,
-                    themeColor = configuration.themeColor,
-                    themeColorEnd = configuration.themeColorEnd,
-                    pagePath = configuration.normalizedPagePath,
-                ),
-            )
-        }
+        handshakePrefillCommand(configuration)?.let(::evaluate)
         evaluate(ZintroWidgetCommand.Open)
     }
 
@@ -488,6 +479,26 @@ class ZintroWidgetView @JvmOverloads constructor(
         const val FILE_CHOOSER_REQUEST = 4_842
         const val RECORD_AUDIO_REQUEST = 4_843
     }
+}
+
+/**
+ * The prefill command sent on `ready`. `hidePrefill` only controls the
+ * `hide_prefill` URL flag (and therefore which fields are hidden); it must
+ * never erase the values the host supplied for storage and submit.
+ */
+internal fun handshakePrefillCommand(
+    configuration: ZintroWidgetConfiguration,
+): ZintroWidgetCommand.Prefill? {
+    val hasTheme = configuration.themeColor != null && configuration.themeColorEnd != null
+    val hasPagePath = configuration.normalizedPagePath != null
+    val prefill = configuration.normalizedPrefill
+    if (prefill.isEmpty() && !hasTheme && !hasPagePath) return null
+    return ZintroWidgetCommand.Prefill(
+        prefill = prefill,
+        themeColor = configuration.themeColor,
+        themeColorEnd = configuration.themeColorEnd,
+        pagePath = configuration.normalizedPagePath,
+    )
 }
 
 internal tailrec fun Context.findActivity(): Activity? = when (this) {

@@ -63,7 +63,11 @@ present(controller, animated: true)
   stays visible. `contentInsetAdjustmentBehavior` stays `.never`.
 - Sheet presentation with the panel's 26pt corner radius, medium/large detents,
   and minimize/maximize messages.
-- Host bridge (ready/open/prefill/minimize/maximize/config-forbidden).
+- Host bridge (ready/open/prefill/minimize/maximize/config-forbidden) with
+  direct native emit and self-post fallback; `hidePrefill` hides supplied
+  fields without dropping their prefill values.
+- Zoom locked to 1x (`pageZoom`, scroll-view magnification, pinch and
+  double-tap gestures disabled).
 - External links open in the system browser; widget/API hosts stay in the
   WebView; nested frames such as Turnstile are never blocked.
 - Microphone capture is granted only to the widget origin. Mic capture switches

@@ -280,6 +280,49 @@ class ZintroWidgetCommandTest {
     }
 }
 
+class ZintroWidgetHandshakeTest {
+    @Test
+    fun `hide prefill still sends supplied prefill values on ready`() {
+        val configuration = ZintroWidgetConfiguration(
+            publicId = "w",
+            hidePrefill = true,
+            prefill = mapOf(
+                " id " to " acct-1 ",
+                "name" to " Ada ",
+                "email" to "ada@example.com",
+            ),
+        )
+        val command = requireNotNull(handshakePrefillCommand(configuration))
+        val json = JSONObject(command.toJson())
+        assertEquals("zintro-widget-prefill", json.getString("type"))
+        val prefill = json.getJSONObject("prefill")
+        assertEquals("acct-1", prefill.getString("id"))
+        assertEquals("Ada", prefill.getString("name"))
+        assertEquals("ada@example.com", prefill.getString("email"))
+        assertTrue(
+            ZintroWidgetUrl.build(configuration).contains("hide_prefill=1"),
+        )
+    }
+
+    @Test
+    fun `handshake prefill sends theme and path without supplied values`() {
+        val configuration = ZintroWidgetConfiguration(
+            publicId = "w",
+            pagePath = "/support",
+            themeColor = "#e8427c",
+            themeColorEnd = "#7c3aed",
+        )
+        val command = requireNotNull(handshakePrefillCommand(configuration))
+        assertEquals(0, JSONObject(command.toJson()).getJSONObject("prefill").length())
+        assertEquals("/support", command.pagePath)
+        assertEquals("#e8427c", command.themeColor)
+        assertEquals("#7c3aed", command.themeColorEnd)
+        assertNull(
+            handshakePrefillCommand(ZintroWidgetConfiguration(publicId = "w")),
+        )
+    }
+}
+
 class ZintroWidgetBridgeTest {
     private val script = ZintroWidgetBridge.documentStartScript
 
@@ -310,6 +353,15 @@ class ZintroWidgetBridgeTest {
         assertTrue(script.contains("source: window.parent"))
         assertTrue(script.contains("origin: siteOrigin()"))
         assertTrue(script.contains("new URLSearchParams(window.location.search).get('origin')"))
+    }
+
+    @Test
+    fun `exports direct native emit and locks zoom`() {
+        assertTrue(script.contains("window.__zintroNativeEmit = emitWidgetMessage"))
+        assertTrue(script.contains("function emitWidgetMessage(data)"))
+        assertTrue(script.contains("touch-action: pan-x pan-y"))
+        assertTrue(script.contains("maximum-scale=1, user-scalable=no"))
+        assertTrue(script.contains("DOMContentLoaded"))
     }
 
     @Test

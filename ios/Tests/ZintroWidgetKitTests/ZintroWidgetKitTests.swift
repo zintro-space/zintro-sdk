@@ -53,6 +53,20 @@ final class ZintroWidgetWebViewTests: XCTestCase {
         XCTAssertEqual(view.webView.scrollView.keyboardDismissMode, .interactive)
     }
 
+    func testZoomIsLockedToDefaultScale() throws {
+        let configuration = try ZintroWidgetConfiguration(publicId: "abc")
+        let view = makeView(configuration: configuration)
+        XCTAssertEqual(view.webView.pageZoom, 1)
+        XCTAssertEqual(view.webView.scrollView.minimumZoomScale, 1)
+        XCTAssertEqual(view.webView.scrollView.maximumZoomScale, 1)
+        XCTAssertFalse(view.webView.scrollView.bouncesZoom)
+        XCTAssertFalse(
+            view.webView.scrollView.pinchGestureRecognizer?.isEnabled ?? false
+        )
+        XCTAssertTrue(view.webView.scrollView.delegate === view)
+        XCTAssertNil(view.viewForZooming(in: view.webView.scrollView))
+    }
+
     func testInstallsDocumentStartBridgeScript() throws {
         let configuration = try ZintroWidgetConfiguration(publicId: "abc")
         let view = makeView(configuration: configuration)
@@ -103,6 +117,74 @@ final class ZintroWidgetWebViewTests: XCTestCase {
         controller.close()
         XCTAssertTrue(closed)
         XCTAssertFalse(dismissed, "programmatic close is not an interactive dismissal")
+    }
+    func testHidePrefillStillSendsPrefillValues() throws {
+        let configuration = try ZintroWidgetConfiguration(
+            publicId: "abc",
+            hidePrefill: true,
+            prefill: [
+                "id": "acct-1",
+                "name": "Ada",
+                "email": "ada@example.com",
+            ]
+        )
+        let controller = ZintroWidgetViewController(configuration: configuration)
+        let command = try XCTUnwrap(controller.handshakePrefillCommand())
+        XCTAssertEqual(
+            command,
+            .prefill(
+                prefill: [
+                    "id": "acct-1",
+                    "name": "Ada",
+                    "email": "ada@example.com",
+                ],
+                themeColor: nil,
+                themeColorEnd: nil,
+                pagePath: nil
+            )
+        )
+        XCTAssertEqual(
+            command.payload["prefill"] as? [String: String],
+            ["id": "acct-1", "name": "Ada", "email": "ada@example.com"]
+        )
+    }
+
+    func testHandshakePrefillIncludesPagePathAndThemeWithoutPrefill() throws {
+        let configuration = try ZintroWidgetConfiguration(
+            publicId: "abc",
+            pagePath: "/support",
+            themeColor: "#e8427c",
+            themeColorEnd: "#7c3aed"
+        )
+        let controller = ZintroWidgetViewController(configuration: configuration)
+        let command = try XCTUnwrap(controller.handshakePrefillCommand())
+        XCTAssertEqual(
+            command,
+            .prefill(
+                prefill: [:],
+                themeColor: "#e8427c",
+                themeColorEnd: "#7c3aed",
+                pagePath: "/support"
+            )
+        )
+        let empty = ZintroWidgetViewController(
+            configuration: try ZintroWidgetConfiguration(publicId: "abc")
+        )
+        XCTAssertNil(empty.handshakePrefillCommand())
+    }
+
+    func testControllerMinimizeDismissesAndForwardsEvent() throws {
+        let configuration = try ZintroWidgetConfiguration(publicId: "abc")
+        let controller = ZintroWidgetViewController(configuration: configuration)
+        var closed = false
+        var events: [ZintroWidgetEvent] = []
+        controller.onClose = { closed = true }
+        controller.onEvent = { events.append($0) }
+
+        controller.handle(.minimize)
+
+        XCTAssertTrue(closed)
+        XCTAssertEqual(events, [.minimize])
     }
 }
 

@@ -41,7 +41,8 @@ and `origin` equal to the `origin` query value the SDK put in the URL.
 - `api_origin`: the resolved API origin; `https://api.zintro.space` when the
   widget host is `zintro.space` or `www.zintro.space`, otherwise the widget
   origin unless `apiOrigin` is set.
-- `hide_prefill`: `1` or `0`.
+- `hide_prefill`: `1` or `0`. This only hides supplied fields in the panel;
+  the host still sends the prefill values so they are stored and submitted.
 - `chat_locale`: optional preferred visitor chat language (e.g. `es`, `fr-CA`).
   The widget validates it against the tenant's enabled languages and uses it as
   the initial CIYL conversation language; the visitor can still change it in
@@ -63,6 +64,10 @@ At document start the SDK installs `window.__zintroNativeBridgeInstalled` and:
 - forwards only the four widget-to-host types (with a length-capped
   `publicId`),
 - exposes `window.__zintroNativeReceive(payload)` for host commands,
+- exposes `window.__zintroNativeEmit(data)` so the page can send allow-listed
+  host notices (ready/minimize/maximize/config-forbidden) directly native,
+- locks the native WebView viewport zoom (`maximum-scale=1`,
+  `user-scalable=no`, `touch-action: pan-x pan-y`),
 - is idempotent, so a second injection cannot double-forward.
 
 The iOS and Android copies of the shim are intentionally duplicated (there is
