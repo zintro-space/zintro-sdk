@@ -1,6 +1,7 @@
 package space.zintro.flutter.widget
 
 import android.app.Activity
+import android.app.Application
 import android.app.Dialog
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -37,6 +38,8 @@ class ZintroWidgetPlugin :
     private var dialog: Dialog? = null
     private var widgetView: ZintroWidgetView? = null
     private var activeConfiguration: ZintroWidgetConfiguration? = null
+    private var hostActivity: Activity? = null
+    private var lifecycleCallbacks: Application.ActivityLifecycleCallbacks? = null
     private var maximized: Boolean = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -55,6 +58,24 @@ class ZintroWidgetPlugin :
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
         activity = binding.activity
+        hostActivity = binding.activity
+        val callbacks = object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityResumed(activity: Activity) {
+                if (activity === hostActivity) widgetView?.setAppForeground(true)
+            }
+
+            override fun onActivityPaused(activity: Activity) {
+                if (activity === hostActivity) widgetView?.setAppForeground(false)
+            }
+
+            override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) = Unit
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: android.os.Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        }
+        lifecycleCallbacks = callbacks
+        binding.activity.application.registerActivityLifecycleCallbacks(callbacks)
         binding.addActivityResultListener { requestCode, resultCode, data ->
             widgetView?.onActivityResult(requestCode, resultCode, data) == true
         }
@@ -68,11 +89,21 @@ class ZintroWidgetPlugin :
     }
 
     override fun onDetachedFromActivity() {
-        dismissWidget()
-        activity = null
+        detachActivity()
     }
 
     override fun onDetachedFromActivityForConfigChanges() {
+        detachActivity()
+    }
+
+    private fun detachActivity() {
+        val callbacks = lifecycleCallbacks
+        val host = hostActivity
+        if (callbacks != null && host != null) {
+            host.application.unregisterActivityLifecycleCallbacks(callbacks)
+        }
+        lifecycleCallbacks = null
+        hostActivity = null
         dismissWidget()
         activity = null
     }

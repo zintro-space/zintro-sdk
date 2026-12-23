@@ -1,5 +1,5 @@
 {
-  "originHash" : "9b99851944d119f27ce2f599b6fad3c9c8b66880a9e697b7b7bfd08f0d193c3f",
+  "originHash" : "ff1f840a905c8e8e507757c54178f6460b10c7c3b010fb400bbb3ddcea245cc2",
   "pins" : [
     {
       "identity" : "capacitor",
@@ -8,6 +8,15 @@
       "state" : {
         "revision" : "3b5896e0b3ebeaa470aefd26cd1e92ae76049479",
         "version" : "9.2.0"
+      }
+    },
+    {
+      "identity" : "zintro-sdk",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/zintro-space/zintro-sdk.git",
+      "state" : {
+        "revision" : "d4cfb7ff6debec68dfbaa86e44d3bc616cdbbe4c",
+        "version" : "1.0.8"
       }
     }
   ],

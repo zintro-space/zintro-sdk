@@ -149,6 +149,7 @@ void main() {
           'unreadCount': 2,
           'latestMessageId': 'm1',
           'latestMessageAt': 't',
+          'unreadMessageIds': ['m1', 'm2'],
         },
         3,
       ],
@@ -159,6 +160,7 @@ void main() {
     expect(unread.conversations.single.conversationId, 'c1');
     expect(unread.conversations.single.unreadCount, 2);
     expect(unread.conversations.single.latestMessageId, 'm1');
+    expect(unread.conversations.single.unreadMessageIds, ['m1', 'm2']);
     expect(unread.toMap()['conversations'], isA<List<Object?>>());
 
     final visibility = ZintroWidgetVisibilityPayload.fromMap({

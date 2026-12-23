@@ -330,6 +330,24 @@ public class ZintroWidgetPlugin extends Plugin {
     }
 
     @Override
+    protected void handleOnPause() {
+        ZintroWidgetView view = widgetView;
+        if (view != null) {
+            view.setAppForeground(false);
+        }
+        super.handleOnPause();
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        ZintroWidgetView view = widgetView;
+        if (view != null) {
+            view.setAppForeground(true);
+        }
+    }
+
+    @Override
     protected void handleOnDestroy() {
         dismissWidget();
         super.handleOnDestroy();

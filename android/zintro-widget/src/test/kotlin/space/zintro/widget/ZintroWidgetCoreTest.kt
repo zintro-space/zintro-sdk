@@ -283,7 +283,8 @@ class ZintroWidgetEventTest {
                             .put("conversationId", "c1")
                             .put("unreadCount", 2)
                             .put("latestMessageId", "m1")
-                            .put("latestMessageAt", "now"),
+                            .put("latestMessageAt", "now")
+                            .put("unreadMessageIds", JSONArray().put("m1").put("m2")),
                     )
                     .put(JSONObject().put("conversationId", "c2").put("unreadCount", -2)),
             )
@@ -293,6 +294,7 @@ class ZintroWidgetEventTest {
         assertEquals(60, event.reason?.length)
         assertEquals(2, event.conversations.size)
         assertEquals(2, event.conversations[0].unreadCount)
+        assertEquals(listOf("m1", "m2"), event.conversations[0].unreadMessageIds)
         assertEquals(0, event.conversations[1].unreadCount)
         val unreadPayload = event.payloadMap()
         assertEquals(0, unreadPayload["totalUnreadCount"])

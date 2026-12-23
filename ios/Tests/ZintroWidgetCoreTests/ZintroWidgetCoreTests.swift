@@ -251,6 +251,15 @@ final class ZintroWidgetMessageTests: XCTestCase {
         XCTAssertNil(payload["pagePath"])
     }
 
+    func testAppForegroundCommandPayload() {
+        let command = ZintroWidgetCommand.appForeground(false)
+        XCTAssertEqual(command.payload["type"] as? String, "zintro-widget-app-foreground")
+        XCTAssertEqual(command.payload["foreground"] as? Bool, false)
+        XCTAssertTrue(
+            ZintroWidgetJavaScript.command(command)?.contains("zintro-widget-app-foreground") == true
+        )
+    }
+
     func testSafeAreaCommandPayloadClampsInsets() {
         let payload = ZintroWidgetCommand.safeArea(top: 59, bottom: 34, keyboardOpen: true).payload
         XCTAssertEqual(payload["type"] as? String, "zintro-widget-safe-area")
@@ -330,6 +339,7 @@ final class ZintroWidgetMessageTests: XCTestCase {
                         "unreadCount": 3,
                         "latestMessageId": "m1",
                         "latestMessageAt": "2026-12-23T00:00:00Z",
+                        "unreadMessageIds": ["m1", "m2"],
                     ],
                     ["conversationId": "c2", "unreadCount": -2],
                 ],
@@ -343,6 +353,7 @@ final class ZintroWidgetMessageTests: XCTestCase {
         XCTAssertEqual(unreadPayload.conversations.count, 2)
         XCTAssertEqual(unreadPayload.conversations[0].conversationId, "c1")
         XCTAssertEqual(unreadPayload.conversations[0].unreadCount, 3)
+        XCTAssertEqual(unreadPayload.conversations[0].unreadMessageIds, ["m1", "m2"])
         XCTAssertEqual(unreadPayload.conversations[1].unreadCount, 0)
         let unreadJson = unread?.payload ?? [:]
         XCTAssertEqual(unreadJson["totalUnreadCount"] as? Int, 0)
