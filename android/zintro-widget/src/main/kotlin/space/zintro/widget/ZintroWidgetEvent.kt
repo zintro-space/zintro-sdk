@@ -123,12 +123,14 @@ sealed class ZintroWidgetEvent {
         val unreadCount: Int = 0,
         val latestMessageId: String? = null,
         val latestMessageAt: String? = null,
+        val unreadMessageIds: List<String> = emptyList(),
     ) {
         fun payloadMap(): Map<String, Any?> = mapOf(
             "conversationId" to conversationId,
             "unreadCount" to unreadCount,
             "latestMessageId" to latestMessageId,
             "latestMessageAt" to latestMessageAt,
+            "unreadMessageIds" to unreadMessageIds,
         )
     }
 
@@ -511,6 +513,12 @@ sealed class ZintroWidgetEvent {
                     unreadCount = maxOf(0, integer(item, "unreadCount") ?: 0),
                     latestMessageId = string(item, "latestMessageId", MAXIMUM_ID_LENGTH),
                     latestMessageAt = string(item, "latestMessageAt", MAXIMUM_ID_LENGTH),
+                    unreadMessageIds = stringArray(
+                        item,
+                        "unreadMessageIds",
+                        MAXIMUM_ARRAY_LENGTH,
+                        MAXIMUM_ID_LENGTH,
+                    ),
                 )
             }
             return values

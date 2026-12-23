@@ -70,6 +70,7 @@ Payloads are bounded and sanitized across the bridge.
 controller.getUnread { snapshot, error in
     // snapshot: totalUnreadCount, conversations, updatedAt
 }
+controller.getUnread(publicId: "your-widget-id") { snapshot, error in }
 controller.markRead(conversationId: "conversation-id") { snapshot, error in }
 controller.openConversation(conversationId: "conversation-id", messageId: nil) { result, error in }
 controller.getState { state, error in
@@ -88,7 +89,8 @@ and `scope`. Hosts can also send raw envelopes with
 Set `keepAliveWhenMinimized: true` or `monitorIncoming: true` on
 `ZintroWidgetConfiguration` to hide instead of destroying the WebView while
 minimized, keeping the realtime socket alive while the app is in the foreground.
-`close()`/`destroy()` still release the WebView. Background/closed-app
+`close()`/`destroy()` still release the WebView. App background/foreground
+transitions update `visibilityChanged.appForeground`. Background/closed-app
 awareness relies on APNs/FCM push plus `getUnread()` reconciliation when the
 app returns.
 
@@ -115,8 +117,9 @@ Token registration requires an active widget session plus signed visitor
 identity (the widget page attaches the identity and signature when forwarding
 to the API). Tokens are encrypted at rest and never logged. The host's push
 payload includes `publicId`, `conversationId`, `messageId`, unread counts and a
-deep link; `handleNotificationOpened` opens that exact conversation/message and
-emits `notificationOpened`. See [`PROTOCOL.md`](../PROTOCOL.md) for the full
+deep link plus tenant icon metadata; `handleNotificationOpened` opens the
+panel and exact conversation/message and emits `notificationOpened`. On a cold
+start call `open(...)` / present the controller before handling the tap. See [`PROTOCOL.md`](../PROTOCOL.md) for the full
 contract and tenant push credential settings.
 
 ## What the SDK handles

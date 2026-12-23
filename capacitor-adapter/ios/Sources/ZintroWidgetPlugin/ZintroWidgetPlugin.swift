@@ -159,13 +159,16 @@ public class ZintroWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("conversationId is required")
             return
         }
-        withPresentedController(call) { controller in
-            controller.openConversation(
-                publicId: call.getString("publicId"),
-                conversationId: conversationId,
-                messageId: call.getString("messageId")
-            ) { result, error in
-                self.finish(call, result: result, error: error)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.withPresentedController(call) { [weak self] controller in
+                controller.openConversation(
+                    publicId: call.getString("publicId"),
+                    conversationId: conversationId,
+                    messageId: call.getString("messageId")
+                ) { result, error in
+                    self?.finish(call, result: result, error: error)
+                }
             }
         }
     }
@@ -255,9 +258,12 @@ public class ZintroWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func handleNotificationOpened(_ call: CAPPluginCall) {
         let explicit = call.getObject("payload") ?? call.getObject("data")
         let payload = explicit ?? ((call.options as? [String: Any]) ?? [:])
-        withPresentedController(call) { controller in
-            controller.handleNotificationOpened(payload: payload) { result, error in
-                self.finish(call, result: result, error: error)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.withPresentedController(call) { [weak self] controller in
+                controller.handleNotificationOpened(payload: payload) { result, error in
+                    self?.finish(call, result: result, error: error)
+                }
             }
         }
     }
@@ -399,7 +405,11 @@ public class ZintroWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
         case .minimize:
             notifyListeners("widgetEvent", data: ["type": "minimize"])
         case .maximize:
-            notifyListeners("widgetEvent", data: ["type": "maximize"])
+            var data: [String: Any] = ["type": "maximize"]
+            if let controller {
+                data["expanded"] = controller.isMaximized
+            }
+            notifyListeners("widgetEvent", data: data)
         case let .configForbidden(publicId):
             var data: [String: Any] = ["type": "configForbidden"]
             if let publicId {

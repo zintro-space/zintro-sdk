@@ -237,19 +237,31 @@ class ZintroWidgetUnreadConversation {
     this.unreadCount = 0,
     this.latestMessageId,
     this.latestMessageAt,
+    this.unreadMessageIds = const [],
   });
 
   final String? conversationId;
   final int unreadCount;
   final String? latestMessageId;
   final String? latestMessageAt;
+  final List<String> unreadMessageIds;
 
   factory ZintroWidgetUnreadConversation.fromMap(Map<String, Object?> map) {
+    final rawIds = map['unreadMessageIds'];
+    final ids = <String>[];
+    if (rawIds is List) {
+      for (final raw in rawIds) {
+        if (raw is String && raw.isNotEmpty && ids.length < 100) {
+          ids.add(raw);
+        }
+      }
+    }
     return ZintroWidgetUnreadConversation(
       conversationId: map['conversationId'] is String ? map['conversationId']! as String : null,
       unreadCount: map['unreadCount'] is num ? (map['unreadCount']! as num).toInt() : 0,
       latestMessageId: map['latestMessageId'] is String ? map['latestMessageId']! as String : null,
       latestMessageAt: map['latestMessageAt'] is String ? map['latestMessageAt']! as String : null,
+      unreadMessageIds: ids,
     );
   }
 
@@ -258,6 +270,7 @@ class ZintroWidgetUnreadConversation {
         'unreadCount': unreadCount,
         'latestMessageId': latestMessageId,
         'latestMessageAt': latestMessageAt,
+        'unreadMessageIds': unreadMessageIds,
       };
 }
 

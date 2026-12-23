@@ -12,6 +12,9 @@
 - Added `keepAliveWhenMinimized` and `monitorIncoming` options to
   `ZintroWidgetOptions` (keep-alive hides instead of destroying the native
   WebView while minimized).
+- Added `getUnread({ publicId })` validation, `unreadMessageIds` in unread
+  payloads, `expanded` on maximize events, and automatic restore when a
+  keep-alive-minimized controller receives conversation/notification commands.
 
 ## 1.0.8
 

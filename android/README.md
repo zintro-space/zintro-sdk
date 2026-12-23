@@ -63,6 +63,7 @@ exposes `payloadMap()` with bounded fields.
 view.getUnread { snapshot, error ->
     // snapshot: totalUnreadCount, conversations, updatedAt
 }
+view.getUnread(publicId = "your-widget-id") { snapshot, error -> }
 view.markRead(conversationId = "conversation-id") { snapshot, error -> }
 view.openConversation(conversationId = "conversation-id", messageId = null) { result, error -> }
 view.getState { state, error ->
@@ -81,8 +82,10 @@ parse raw envelopes.
 `keepAliveWhenMinimized = true` or `monitorIncoming = true` hides the view on
 minimize without destroying it, preserving the realtime connection while the
 app is in the foreground. `destroy()` still releases the WebView.
-Background/closed-app awareness relies on FCM push plus `getUnread()`
-reconciliation when the app returns.
+`view.setAppForeground(boolean)` forwards embedded host background/foreground
+changes (the full-screen Activity does this automatically). Background/closed-app
+awareness relies on FCM push plus `getUnread()` reconciliation when the app
+returns.
 
 The host app owns the Firebase messaging service and notification display. The
 SDK provides permission prompts, token registration, and notification routing:
@@ -109,9 +112,10 @@ view.handleNotificationOpened(payloadJsonObject) { result, error -> }
 Token registration requires an active widget session plus signed visitor
 identity (attached by the widget page when forwarding to the API). Tokens are
 encrypted at rest and never logged. Push payloads include `publicId`,
-`conversationId`, `messageId`, unread counts and a deep link;
-`handleNotificationOpened` opens that conversation/message and emits
-`NotificationOpened`. See [`PROTOCOL.md`](../PROTOCOL.md) for the full contract
+`conversationId`, `messageId`, unread counts, tenant icon metadata and a deep
+link; `handleNotificationOpened` opens the panel and exact conversation/message
+and emits `NotificationOpened`. On a cold start call `open(...)` / present the
+view before handling the tap. See [`PROTOCOL.md`](../PROTOCOL.md) for the full contract
 and tenant push credential settings.
 
 If you embed the view, make your activity edge-to-edge and keep

@@ -86,6 +86,8 @@ sealed class ZintroWidgetCommand {
         val args: JSONObject = JSONObject(),
     ) : ZintroWidgetCommand()
 
+    data class AppForeground(val foreground: Boolean) : ZintroWidgetCommand()
+
     fun toJson(): String = when (this) {
         Open -> JSONObject().put("type", "zintro-widget-open").toString()
         is Prefill -> JSONObject().apply {
@@ -108,6 +110,10 @@ sealed class ZintroWidgetCommand {
             .put("id", id.take(120))
             .put("command", command)
             .put("args", args)
+            .toString()
+        is AppForeground -> JSONObject()
+            .put("type", "zintro-widget-app-foreground")
+            .put("foreground", foreground)
             .toString()
     }
 

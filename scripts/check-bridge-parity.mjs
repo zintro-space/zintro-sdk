@@ -49,4 +49,68 @@ if (swift !== kotlin) {
   process.exit(1)
 }
 
-console.log('Bridge scripts match on iOS and Android.')
+const requiredEvents = [
+  'ready',
+  'open',
+  'minimize',
+  'close',
+  'maximize',
+  'visibilityChanged',
+  'configLoaded',
+  'configChanged',
+  'configForbidden',
+  'messageReceived',
+  'unreadChanged',
+  'typingChanged',
+  'conversationUpdated',
+  'call',
+  'externalLink',
+  'sessionChanged',
+  'connectionStateChanged',
+  'error',
+  'pushPermissionChanged',
+  'pushTokenChanged',
+  'notificationOpened',
+]
+
+const requiredLegacyTypes = [
+  'zintro-widget-ready',
+  'zintro-widget-minimize',
+  'zintro-widget-maximize',
+  'zintro-widget-config-forbidden',
+]
+
+const protocol = read('PROTOCOL.md')
+for (const [label, source] of [
+  [swiftFile, swift],
+  [kotlinFile, kotlin],
+]) {
+  for (const event of requiredEvents) {
+    if (!source.includes(`'${event}': true`)) {
+      console.error(`${label} is missing catalog event '${event}'.`)
+      process.exit(1)
+    }
+    if (!protocol.includes(`\`${event}\``)) {
+      console.error(`PROTOCOL.md is missing catalog event '${event}'.`)
+      process.exit(1)
+    }
+  }
+  for (const legacyType of requiredLegacyTypes) {
+    if (!source.includes(`'${legacyType}': true`)) {
+      console.error(`${label} is missing legacy type '${legacyType}'.`)
+      process.exit(1)
+    }
+  }
+  for (const marker of [
+    "'zintro-widget-event'",
+    "'zintro-widget-command-result'",
+    'window.__zintroNativeReceive',
+  ]) {
+    if (!source.includes(marker)) {
+      console.error(`${label} is missing bridge marker ${marker}.`)
+      process.exit(1)
+    }
+  }
+}
+
+console.log('Bridge scripts match on iOS and Android and cover every catalog event.')

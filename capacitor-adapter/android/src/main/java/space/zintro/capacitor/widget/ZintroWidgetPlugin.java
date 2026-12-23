@@ -44,6 +44,7 @@ public class ZintroWidgetPlugin extends Plugin {
     private ZintroWidgetConfiguration activeConfiguration;
     private ValueCallback<Uri[]> pendingFileCallback;
     private ActivityResultLauncher<Intent> fileChooserLauncher;
+    private boolean maximized = false;
 
     @Override
     public void load() {
@@ -342,6 +343,7 @@ public class ZintroWidgetPlugin extends Plugin {
             return;
         }
         dismissWidget();
+        maximized = false;
 
         Dialog next = new Dialog(getActivity(), space.zintro.widget.R.style.Theme_ZintroWidget_Dialog);
         ZintroWidgetView view = new ZintroWidgetView(getActivity());
@@ -424,6 +426,7 @@ public class ZintroWidgetPlugin extends Plugin {
     private void dismissWidget() {
         Dialog current = dialog;
         ZintroWidgetView view = widgetView;
+        maximized = false;
         dialog = null;
         widgetView = null;
         activeConfiguration = null;
@@ -443,7 +446,8 @@ public class ZintroWidgetPlugin extends Plugin {
             named.put(entry.getKey(), wrapValue(entry.getValue()));
         }
         if (event instanceof ZintroWidgetEvent.Maximize) {
-            named.put("expanded", false);
+            maximized = !maximized;
+            named.put("expanded", maximized);
         }
         notifyListeners(event.getEventName(), named);
 
@@ -454,6 +458,7 @@ public class ZintroWidgetPlugin extends Plugin {
             legacy.put("type", "minimize");
         } else if (event instanceof ZintroWidgetEvent.Maximize) {
             legacy.put("type", "maximize");
+            legacy.put("expanded", maximized);
         } else if (event instanceof ZintroWidgetEvent.ConfigForbidden) {
             legacy.put("type", "configForbidden");
             String publicId = ((ZintroWidgetEvent.ConfigForbidden) event).getPublicId();

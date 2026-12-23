@@ -59,7 +59,7 @@ catalog is also emitted for the legacy four names (`ready`, `minimize`,
 | `typingChanged` | `typing`, `conversationId` | support typing indicator changed |
 | `conversationUpdated` | `conversationId`, `status`, `assignedAgent`, `assignedTo`, `reason`, `resolvedAt`, `archivedAt` | assignment, resolution, archive or reopening change |
 | `call` | `callId`, `conversationId`, `direction`, `phase`, `reason`, `previousPhase`, `status` | widget audio-call state change |
-| `externalLink` | `url`, `target` | host-controlled external navigation request |
+| `externalLink` | `url`, `target` | host-controlled external navigation request; browser hosts that register an `externalLink` listener own navigation, otherwise `widget.js` opens the URL in a new tab |
 | `sessionChanged` | `status`, `publicId`, `conversationId` | session `started`, `restored`, `expired`, or `identity_changed` |
 | `connectionStateChanged` | `state` | realtime `connected`, `reconnecting`, or `disconnected` |
 | `error` | `code`, `message`, `scope`, `retryable` | structured widget error |
@@ -68,7 +68,11 @@ catalog is also emitted for the legacy four names (`ready`, `minimize`,
 | `notificationOpened` | `publicId`, `conversationId`, `messageId` | notification tap opened the requested conversation/message |
 
 `unreadChanged.conversations` is an array of
-`{ conversationId, unreadCount, latestMessageId, latestMessageAt, unreadMessageIds? }`.
+`{ conversationId, unreadCount, latestMessageId, latestMessageAt, unreadMessageIds }`.
+`unreadCount` is exact (database-counted even above 100); `unreadMessageIds` is
+bounded to the newest 100 ids per conversation and feeds message-ID dedupe.
+`totalUnreadCount` covers every conversation for the visitor on the widget, not
+just the 20 newest.
 Reasons are `bootstrap`, `incoming`, `marked_read`, `reconcile`, `live`, or
 `reset`. Unread counts include agent replies only (internal notes and
 bot/system messages never count); viewing one conversation clears only that
@@ -145,13 +149,13 @@ missing fields default to `widget_error`, `Widget command failed`, and
 
 | Command | Args | Result / behavior |
 | --- | --- | --- |
-| `getUnread` | - | Authoritative snapshot `{ totalUnreadCount, conversations, updatedAt }` for the session's visitor on this widget |
+| `getUnread` | `publicId?` | Authoritative snapshot `{ totalUnreadCount, conversations, updatedAt }` for the session's visitor on this widget; a different `publicId` fails with `invalid_public_id` |
 | `markRead` | `conversationId?` | Clears unread for that conversation, or every visitor conversation when omitted, and returns the fresh snapshot; emits `unreadChanged` (`marked_read`) |
-| `openConversation` | `publicId?`, `conversationId`, `messageId?`, `notificationOpened?` | Opens the exact conversation (optionally focusing a message) and returns `{ conversationId, opened: true }`. A different `publicId` fails with `invalid_public_id`; missing conversation fails with `invalid_arguments`/`invalid_conversation`. When `notificationOpened` is true, also emits `notificationOpened` |
+| `openConversation` | `publicId?`, `conversationId`, `messageId?`, `notificationOpened?` | Opens the panel and the exact conversation, restores a keep-alive-hidden native host, scrolls to `messageId` when present, and returns `{ conversationId, opened: true }`. A different `publicId` fails with `invalid_public_id`; missing conversation fails with `invalid_arguments`/`invalid_conversation`. When `notificationOpened` is true, also emits `notificationOpened` |
 | `getState` | - | `{ open, minimized, visible, panelVisible, documentVisible, appForeground, maximized, activePanel, conversationId, unreadCount }` |
 | `requestPushPermission` | - | Requests notification permission (browser `Notification.requestPermission()`; native hosts own the OS prompt) and returns `{ status }`; emits `pushPermissionChanged` |
 | `getPushPermission` | - | Returns `{ status }` for `granted`, `denied`, `prompt`, or `unsupported` |
-| `registerPushToken` | `provider` (`apns`/`fcm`), `platform` (`ios`/`android`), `token`, `environment?`, `locale?`, `device?` | Requires an active widget session and signed visitor identity. Returns `{ device: { id, provider, platform, environment, locale, registered_at } }` and emits `pushTokenChanged` (`registered: true`) |
+| `registerPushToken` | `provider` (`apns`/`fcm`), `platform` (`ios`/`android`), `token`, `environment?`, `locale?`, `device?` | Requires an active widget session and a valid signed visitor identity that matches the session's visitor id. Returns `{ device: { id, provider, platform, environment, locale, registered_at } }` and emits `pushTokenChanged` (`registered: true`) |
 | `unregisterPushToken` | `provider`, `token`, `platform?` | Removes the matching token for this widget/visitor and returns `{ removed }`; emits `pushTokenChanged` (`registered: false`) |
 
 Push token registration details:
@@ -182,8 +186,13 @@ The named catalog events are also exposed as direct browser listeners
 
 The backend sends APNs/FCM notifications for new agent replies when the
 tenant's `push_enabled` setting is on and the visitor has active push devices.
-The notification title is the widget name; the body is the reply preview when
-`push_preview_enabled` is on, otherwise `New reply from <widget name>`.
+The notification title is the widget name. The body is the reply preview when
+`push_preview_enabled` is on, otherwise localized generic copy in the device's
+stored locale (supported widget locales: `en`, `yo`, `ig`, `ha`, `es`, `fr`,
+`de`, `pt`, `ar`, `hi`, `ja`; `New reply from <widget name>` in English).
+FCM includes the tenant icon as `android.notification.image` when `iconUrl` is
+absolute; APNs delivers it as custom `iconUrl` data for the host's notification
+UI.
 
 Data keys:
 
@@ -198,15 +207,20 @@ Data keys:
 | `totalUnreadCount` | widget-wide unread count |
 | `previewIncluded` | `true` when the body includes reply text |
 | `deepLink` | `zintro://widget/<publicId>?conversation=<conversationId>&message=<messageId>` |
+| `iconUrl` | tenant widget icon path when configured (brand token for host UI) |
 | `widget_config_id` | tenant widget config id |
 
 Host apps own the native push delegate and notification display, then pass the
 received payload (including nested `data`/`payload` containers, camelCase or
 snake_case keys) to `handleNotificationOpened(payload)` on the SDK. The SDK
-opens the target conversation and emits `notificationOpened`. Notification
-delivery is best-effort after the agent reply is stored; hidden native WebViews
-may be suspended by the OS, so background/closed-app awareness relies on push
-plus `getUnread()` reconciliation on foreground with message-id deduplication.
+opens the panel (restoring a keep-alive-hidden WebView), opens the target
+conversation/message, and emits `notificationOpened`. On a cold start, call
+`open(...)` first and then `handleNotificationOpened(payload)` once the widget
+controller exists. The browser `ZinBot.handleNotificationOpened(payload)` opens
+the panel itself. Notification delivery is best-effort after the agent reply is
+stored; hidden native WebViews may be suspended by the OS, so
+background/closed-app awareness relies on push plus `getUnread()`
+reconciliation on foreground with message-id deduplication.
 
 ### Tenant push credentials
 
@@ -282,4 +296,12 @@ All platform SDKs accept `keepAliveWhenMinimized` and `monitorIncoming`
 hides but retains the controller/WebView so the realtime session keeps
 receiving while the app is foreground; `restore()` or a new `open` shows it
 again. Explicit `close`/`destroy` still fully tears down the WebView and its
-realtime connection.
+realtime connection. On Android, `ZintroWidgetActivity(..., configuration)`
+forwards keep-alive and `chatLocale` extras; embedded views can call
+`setAppForeground(boolean)` for host background/foreground transitions. On iOS
+the controller observes app background/foreground notifications. Native
+`visibilityChanged.appForeground` uses that state plus document visibility.
+
+`maximize` carries `expanded` in Capacitor/Flutter named events (and in the
+Capacitor/Flutter legacy `widgetEvent` payload); native Swift/Kotlin hosts can
+read `controller.isMaximized` / `view.isMaximized` alongside the event.

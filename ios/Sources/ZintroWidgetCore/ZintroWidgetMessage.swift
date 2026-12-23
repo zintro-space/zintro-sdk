@@ -125,17 +125,20 @@ public struct ZintroWidgetUnreadConversation: Equatable, Sendable {
     public let unreadCount: Int
     public let latestMessageId: String?
     public let latestMessageAt: String?
+    public let unreadMessageIds: [String]
 
     public init(
         conversationId: String? = nil,
         unreadCount: Int = 0,
         latestMessageId: String? = nil,
-        latestMessageAt: String? = nil
+        latestMessageAt: String? = nil,
+        unreadMessageIds: [String] = []
     ) {
         self.conversationId = conversationId
         self.unreadCount = unreadCount
         self.latestMessageId = latestMessageId
         self.latestMessageAt = latestMessageAt
+        self.unreadMessageIds = unreadMessageIds
     }
 }
 
@@ -685,6 +688,7 @@ public enum ZintroWidgetEvent: Equatable, Sendable {
                         "unreadCount": conversation.unreadCount,
                         "latestMessageId": conversation.latestMessageId ?? NSNull(),
                         "latestMessageAt": conversation.latestMessageAt ?? NSNull(),
+                        "unreadMessageIds": conversation.unreadMessageIds,
                     ] as [String: Any]
                 },
                 "reason": payload.reason ?? NSNull(),
@@ -877,7 +881,8 @@ private struct ZintroWidgetPayloadReader {
                 conversationId: reader.string("conversationId", limit: 120),
                 unreadCount: max(0, reader.int("unreadCount") ?? 0),
                 latestMessageId: reader.string("latestMessageId", limit: 120),
-                latestMessageAt: reader.string("latestMessageAt", limit: 120)
+                latestMessageAt: reader.string("latestMessageAt", limit: 120),
+                unreadMessageIds: reader.stringArray("unreadMessageIds", limit: 100, itemLimit: 120)
             )
         }
     }
@@ -895,6 +900,7 @@ public enum ZintroWidgetCommand: Equatable, Sendable {
         pagePath: String?
     )
     case safeArea(top: Int, bottom: Int, keyboardOpen: Bool)
+    case appForeground(Bool)
 
     public var payload: [String: Any] {
         switch self {
@@ -919,6 +925,11 @@ public enum ZintroWidgetCommand: Equatable, Sendable {
                 "safeTop": min(500, max(0, top)),
                 "safeBottom": min(500, max(0, bottom)),
                 "keyboardOpen": keyboardOpen,
+            ]
+        case let .appForeground(foreground):
+            return [
+                "type": "zintro-widget-app-foreground",
+                "foreground": foreground,
             ]
         }
     }

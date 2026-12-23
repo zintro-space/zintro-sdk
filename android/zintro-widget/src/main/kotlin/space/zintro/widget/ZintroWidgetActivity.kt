@@ -126,6 +126,16 @@ class ZintroWidgetActivity : ComponentActivity() {
         widgetView?.visibility = View.GONE
     }
 
+    override fun onPause() {
+        widgetView?.setAppForeground(false)
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        widgetView?.setAppForeground(true)
+    }
+
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<String>,

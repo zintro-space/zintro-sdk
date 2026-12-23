@@ -84,10 +84,15 @@ native push delegate (APNs/FCM): register tokens with
 `registerPushToken(provider:platform:token:environment:locale:device:)` after a
 widget session and signed visitor identity exist, request OS permission through
 the SDK, and pass notification tap payloads to
-`handleNotificationOpened(payload)` to open the conversation and emit
-`notificationOpened`. Background/closed-app awareness relies on push plus
-`getUnread()` reconciliation on foreground (message-ID deduplicated). See
-[PROTOCOL.md](PROTOCOL.md) for payloads, bounds, error shapes and credentials.
+`handleNotificationOpened(payload)` to open the panel and exact
+conversation/message, emit `notificationOpened`, and focus `messageId`. On a
+cold start call `open(...)` before `handleNotificationOpened(payload)`.
+`openConversation` opens the panel and restores keep-alive-hidden hosts;
+keep-alive Capacitor/Flutter commands also restore hidden hosts automatically.
+`getUnread(publicId?)` rejects a mismatched widget id. Background/closed-app
+awareness relies on push plus `getUnread()` reconciliation on foreground
+(message-ID deduplicated). See [PROTOCOL.md](PROTOCOL.md) for payloads, bounds,
+error shapes and credentials.
 
 One small web change is required and is already in `zintro-front/src/views/WidgetView.vue`:
 a native host is a top-level WKWebView/Android WebView, so `window.parent === window`.

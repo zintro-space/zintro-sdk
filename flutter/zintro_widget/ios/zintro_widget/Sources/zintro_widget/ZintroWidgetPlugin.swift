@@ -131,7 +131,9 @@ public class ZintroWidgetPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
             self.controller = nil
             let controller = ZintroWidgetViewController(configuration: configuration)
             controller.onEvent = { [weak self] event in
-                self?.forward(event)
+                Task { @MainActor [weak self] in
+                    self?.forward(event)
+                }
             }
             controller.onClose = { [weak self, weak controller] in
                 guard let self, let controller else { return }
@@ -355,6 +357,7 @@ public class ZintroWidgetPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
         result(cleaned is [String: Any] ? cleaned : [String: Any]())
     }
 
+    @MainActor
     private func forward(_ event: ZintroWidgetEvent) {
         var payload: [String: Any] = [:]
         switch event {
@@ -364,6 +367,7 @@ public class ZintroWidgetPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
             payload["type"] = "minimize"
         case .maximize:
             payload["type"] = "maximize"
+            payload["expanded"] = controller?.isMaximized ?? false
         case let .configForbidden(publicId):
             payload["type"] = "configForbidden"
             if let publicId {

@@ -54,6 +54,9 @@ class ZintroWidgetView @JvmOverloads constructor(
 
     /** Called for every allow-listed widget event. */
     var onEvent: ((ZintroWidgetEvent) -> Unit)? = null
+    /** Tracks the visitor's expand/collapse toggle for host maximize events. */
+    var isMaximized: Boolean = false
+        private set
 
     /** Called for links that must leave the widget. */
     var onExternalLink: ((Uri) -> Unit)? = null
@@ -313,6 +316,9 @@ class ZintroWidgetView @JvmOverloads constructor(
             queued.forEach(::evaluateQueued)
             if (autoHandshake) sendHandshake()
         }
+        if (event == ZintroWidgetEvent.Maximize) {
+            isMaximized = !isMaximized
+        }
         onEvent?.invoke(event)
     }
 
@@ -337,6 +343,11 @@ class ZintroWidgetView @JvmOverloads constructor(
             evaluateQueued(QueuedCommand.Legacy(it))
         }
         evaluateQueued(QueuedCommand.Legacy(ZintroWidgetCommand.Open))
+    }
+
+    /** Reports host app foreground/background changes to the widget page. */
+    fun setAppForeground(foreground: Boolean) {
+        send(ZintroWidgetCommand.AppForeground(foreground))
     }
 
     /** Queues commands until the widget reports ready, so callers cannot race it. */

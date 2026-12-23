@@ -102,6 +102,7 @@ export interface ZintroWidgetUnreadConversation {
   unreadCount: number
   latestMessageId?: string | null
   latestMessageAt?: string | null
+  unreadMessageIds?: string[]
 }
 export interface ZintroWidgetUnreadSnapshot {
   totalUnreadCount: number

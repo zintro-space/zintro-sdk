@@ -64,6 +64,30 @@ public final class ZintroWidgetViewController: UIViewController {
             self?.openExternal(url)
         }
         widgetView.load()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleAppDidEnterBackground),
+            name: UIApplication.didEnterBackgroundNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleAppWillEnterForeground),
+            name: UIApplication.willEnterForegroundNotification,
+            object: nil
+        )
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    @objc private func handleAppDidEnterBackground() {
+        widgetView.send(.appForeground(false))
+    }
+
+    @objc private func handleAppWillEnterForeground() {
+        widgetView.send(.appForeground(true))
     }
 
     public override func viewWillAppear(_ animated: Bool) {

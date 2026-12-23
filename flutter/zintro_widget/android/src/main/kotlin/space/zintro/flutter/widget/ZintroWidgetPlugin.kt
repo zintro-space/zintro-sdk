@@ -37,6 +37,7 @@ class ZintroWidgetPlugin :
     private var dialog: Dialog? = null
     private var widgetView: ZintroWidgetView? = null
     private var activeConfiguration: ZintroWidgetConfiguration? = null
+    private var maximized: Boolean = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -345,6 +346,7 @@ class ZintroWidgetPlugin :
             return
         }
         dismissWidget()
+        maximized = false
         val next = Dialog(activity, space.zintro.widget.R.style.Theme_ZintroWidget_Dialog)
         val view = ZintroWidgetView(activity).apply {
             applyImeInsets = true
@@ -400,6 +402,7 @@ class ZintroWidgetPlugin :
     private fun dismissWidget() {
         val current = dialog
         val view = widgetView
+        maximized = false
         dialog = null
         widgetView = null
         activeConfiguration = null
@@ -421,7 +424,10 @@ class ZintroWidgetPlugin :
                 }
                 mapOf("type" to "minimize")
             }
-            ZintroWidgetEvent.Maximize -> mapOf("type" to "maximize")
+            ZintroWidgetEvent.Maximize -> {
+                maximized = !maximized
+                mapOf("type" to "maximize", "expanded" to maximized)
+            }
             is ZintroWidgetEvent.ConfigForbidden -> buildMap {
                 put("type", "configForbidden")
                 event.publicId?.let { put("publicId", it) }

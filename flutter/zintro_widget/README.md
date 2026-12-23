@@ -66,7 +66,9 @@ native WebView on minimize so the realtime connection stays alive while the
 app is foreground; `close()` still releases it. Host apps own the native push
 delegate/service and notification display, pass the APNs/FCM token to
 `registerPushToken`, and call `handleNotificationOpened(payload)` from the
-notification tap handler. Registration requires an active widget session and
+notification tap handler (call `open(...)` first on a cold start; keep-alive
+minimized hosts are restored automatically). Named `maximize` events include
+`expanded`. Registration requires an active widget session and
 signed visitor identity; tokens are encrypted at rest and never logged. See
 [`PROTOCOL.md`](../../PROTOCOL.md) for payload schemas, errors, and shared/BYO
 push credentials.

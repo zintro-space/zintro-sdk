@@ -72,7 +72,9 @@ instead of destroyed while minimized; `close()` still releases it.
 Push tokens come from the native push plugin (APNs on iOS, FCM on Android):
 the host owns the notification delegate/service and calls
 `handleNotificationOpened(payload)` when a notification is tapped to open the
-exact conversation/message. Registration requires an active widget session and
+panel and exact conversation/message (call `open(...)` first on a cold start;
+keep-alive minimized hosts are restored automatically). Named `maximize` events
+include `expanded`. Registration requires an active widget session and
 signed visitor identity; tokens are encrypted at rest and never logged. See
 [`PROTOCOL.md`](../PROTOCOL.md) for payloads, bounds, errors, and tenant shared
 vs BYO push credentials.
