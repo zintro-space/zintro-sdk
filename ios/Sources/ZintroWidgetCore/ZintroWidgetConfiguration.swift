@@ -48,6 +48,16 @@ public struct ZintroWidgetConfiguration: Equatable, Sendable {
     public let chatLocale: String?
     /// Top panel shape controlled by the tenant widget settings (default rounded).
     public let panelCorners: ZintroWidgetPanelCorners
+    /// Keep the WebView alive (hidden) while minimized so the realtime session
+    /// stays connected while the host app is in the foreground.
+    public let keepAliveWhenMinimized: Bool
+    /// Keep monitoring incoming messages while minimized. Implies keep-alive.
+    public let monitorIncoming: Bool
+
+    /// Effective keep-alive behavior: enabled by either opt-in flag.
+    public var effectiveKeepAlive: Bool {
+        keepAliveWhenMinimized || monitorIncoming
+    }
 
     public init(
         publicId: String,
@@ -60,7 +70,9 @@ public struct ZintroWidgetConfiguration: Equatable, Sendable {
         themeColor: String? = nil,
         themeColorEnd: String? = nil,
         chatLocale: String? = nil,
-        panelCorners: ZintroWidgetPanelCorners = .rounded
+        panelCorners: ZintroWidgetPanelCorners = .rounded,
+        keepAliveWhenMinimized: Bool = false,
+        monitorIncoming: Bool = false
     ) throws {
         let trimmedId = publicId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedId.isEmpty else {
@@ -91,6 +103,8 @@ public struct ZintroWidgetConfiguration: Equatable, Sendable {
         self.themeColorEnd = themeColorEnd
         self.chatLocale = Self.normalizedChatLocale(chatLocale)
         self.panelCorners = panelCorners
+        self.keepAliveWhenMinimized = keepAliveWhenMinimized
+        self.monitorIncoming = monitorIncoming
     }
 
     /// Mirrors the web loader: the production site talks to `api.zintro.space`,

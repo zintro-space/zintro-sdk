@@ -10,6 +10,7 @@ import ZintroWidgetCore
 @MainActor
 final class ZintroWidgetBridgeCoordinator: NSObject, WKScriptMessageHandler {
     var onEvent: ((ZintroWidgetEvent) -> Void)?
+    var onCommandResult: ((ZintroWidgetCommandResponse) -> Void)?
 
     func userContentController(
         _ userContentController: WKUserContentController,
@@ -20,6 +21,24 @@ final class ZintroWidgetBridgeCoordinator: NSObject, WKScriptMessageHandler {
         guard body["kind"] as? String == "widget" else { return }
         guard let data = body["data"] as? [String: Any] else { return }
         guard let type = data["type"] as? String else { return }
+
+        if type == ZintroWidgetEvent.commandResultType {
+            if let response = ZintroWidgetCommandResponse(data: data) {
+                onCommandResult?(response)
+            }
+            return
+        }
+
+        if type == ZintroWidgetEvent.eventEnvelopeType {
+            guard let eventName = data["event"] as? String else { return }
+            let payload = data["payload"] as? [String: Any] ?? [:]
+            guard let event = ZintroWidgetEvent(type: type, event: eventName, payload: payload) else {
+                return
+            }
+            onEvent?(event)
+            return
+        }
+
         guard let event = ZintroWidgetEvent(type: type, publicId: data["publicId"] as? String) else {
             return
         }

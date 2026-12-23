@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import UserNotifications
 import ZintroWidgetKit
 
 public class ZintroWidgetPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
@@ -25,15 +26,49 @@ public class ZintroWidgetPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
         case "open":
             open(call, result: result)
         case "close":
-            Task { @MainActor in
-                if let current = controller {
-                    controller = nil
-                    current.dismiss(animated: true)
+            Task { @MainActor [weak self] in
+                let current = self?.controller
+                self?.controller = nil
+                if let current {
+                    current.destroy(animated: true) { result(nil) }
+                } else {
+                    result(nil)
                 }
-                result(nil)
             }
         case "send":
             send(call, result: result)
+        case "getUnread":
+            let arguments = call.arguments as? [String: Any]
+            withController(result) { controller, completion in
+                controller.getUnread(
+                    publicId: arguments?["publicId"] as? String,
+                    completion: completion
+                )
+            }
+        case "markRead":
+            let arguments = call.arguments as? [String: Any]
+            withController(result) { controller, completion in
+                controller.markRead(
+                    conversationId: arguments?["conversationId"] as? String,
+                    completion: completion
+                )
+            }
+        case "openConversation":
+            openConversation(call, result: result)
+        case "getState":
+            withController(result) { controller, completion in
+                controller.getState(completion: completion)
+            }
+        case "requestPushPermission":
+            requestPushPermission(result)
+        case "getPushPermission":
+            getPushPermission(result)
+        case "registerPushToken":
+            registerPushToken(call, result: result)
+        case "unregisterPushToken":
+            unregisterPushToken(call, result: result)
+        case "handleNotificationOpened":
+            handleNotificationOpened(call, result: result)
         default:
             result(FlutterMethodNotImplemented)
         }
@@ -68,7 +103,9 @@ public class ZintroWidgetPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
                 themeColor: arguments["themeColor"] as? String,
                 themeColorEnd: arguments["themeColorEnd"] as? String,
                 chatLocale: arguments["chatLocale"] as? String,
-                panelCorners: ZintroWidgetPanelCorners(raw: arguments["panelCorners"] as? String)
+                panelCorners: ZintroWidgetPanelCorners(raw: arguments["panelCorners"] as? String),
+                keepAliveWhenMinimized: arguments["keepAliveWhenMinimized"] as? Bool ?? false,
+                monitorIncoming: arguments["monitorIncoming"] as? Bool ?? false
             )
         } catch {
             result(FlutterError(code: "bad-configuration", message: "\(error)", details: nil))
@@ -79,6 +116,15 @@ public class ZintroWidgetPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
             guard let self else { return }
             guard let host = Self.topViewController() else {
                 result(FlutterError(code: "no-view-controller", message: "No view controller to present from", details: nil))
+                return
+            }
+            if let existing = self.controller,
+               existing.configuration.publicId == configuration.publicId,
+               existing.configuration.effectiveKeepAlive,
+               existing.presentingViewController == nil {
+                existing.restore()
+                host.present(existing, animated: true)
+                result(nil)
                 return
             }
             let prior = self.controller
@@ -106,7 +152,9 @@ public class ZintroWidgetPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
                 result(nil)
             }
             if let prior {
-                prior.dismiss(animated: false, completion: presentNow)
+                prior.onClose = nil
+                prior.onDismiss = nil
+                prior.destroy(animated: false, completion: presentNow)
             } else {
                 presentNow()
             }
@@ -144,6 +192,169 @@ public class ZintroWidgetPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
         }
     }
 
+    private func openConversation(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        guard
+            let arguments = call.arguments as? [String: Any],
+            let conversationId = arguments["conversationId"] as? String,
+            !conversationId.isEmpty
+        else {
+            result(FlutterError(code: "bad-arguments", message: "conversationId is required", details: nil))
+            return
+        }
+        withController(result, presentIfMinimized: true) { controller, completion in
+            controller.openConversation(
+                publicId: arguments["publicId"] as? String,
+                conversationId: conversationId,
+                messageId: arguments["messageId"] as? String,
+                completion: completion
+            )
+        }
+    }
+
+    private func registerPushToken(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        guard
+            let arguments = call.arguments as? [String: Any],
+            let provider = arguments["provider"] as? String,
+            let platform = arguments["platform"] as? String,
+            let token = arguments["token"] as? String
+        else {
+            result(FlutterError(code: "bad-arguments", message: "provider, platform and token are required", details: nil))
+            return
+        }
+        withController(result) { controller, completion in
+            controller.registerPushToken(
+                provider: provider,
+                platform: platform,
+                token: token,
+                environment: arguments["environment"] as? String,
+                locale: arguments["locale"] as? String,
+                device: arguments["device"] as? [String: Any],
+                completion: completion
+            )
+        }
+    }
+
+    private func unregisterPushToken(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        guard
+            let arguments = call.arguments as? [String: Any],
+            let provider = arguments["provider"] as? String,
+            let token = arguments["token"] as? String
+        else {
+            result(FlutterError(code: "bad-arguments", message: "provider and token are required", details: nil))
+            return
+        }
+        withController(result) { controller, completion in
+            controller.unregisterPushToken(
+                provider: provider,
+                token: token,
+                platform: arguments["platform"] as? String,
+                completion: completion
+            )
+        }
+    }
+
+    private func handleNotificationOpened(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        let arguments = call.arguments as? [String: Any] ?? [:]
+        var payload = arguments
+        if let nested = arguments["payload"] as? [String: Any] {
+            payload = nested
+            for (key, value) in arguments where key != "payload" && payload[key] == nil {
+                payload[key] = value
+            }
+        }
+        withController(result, presentIfMinimized: true) { controller, completion in
+            controller.handleNotificationOpened(payload: payload, completion: completion)
+        }
+    }
+
+    private func requestPushPermission(_ result: @escaping FlutterResult) {
+        Task { @MainActor [weak self] in
+            if let controller = self?.controller {
+                controller.requestPushPermission { data, error in
+                    self?.finishFlutter(result, data: data, error: error)
+                }
+                return
+            }
+            UNUserNotificationCenter.current().requestAuthorization(
+                options: [.alert, .badge, .sound]
+            ) { _, _ in
+                UNUserNotificationCenter.current().getNotificationSettings { settings in
+                    let status = Self.permissionStatus(settings.authorizationStatus)
+                    DispatchQueue.main.async {
+                        result(["status": status])
+                    }
+                }
+            }
+        }
+    }
+
+    private func getPushPermission(_ result: @escaping FlutterResult) {
+        Task { @MainActor [weak self] in
+            if let controller = self?.controller {
+                controller.getPushPermission { data, error in
+                    self?.finishFlutter(result, data: data, error: error)
+                }
+                return
+            }
+            UNUserNotificationCenter.current().getNotificationSettings { settings in
+                let status = Self.permissionStatus(settings.authorizationStatus)
+                DispatchQueue.main.async {
+                    result(["status": status])
+                }
+            }
+        }
+    }
+
+    private func withController(
+        _ result: @escaping FlutterResult,
+        presentIfMinimized: Bool = false,
+        _ run: @escaping @MainActor (
+            ZintroWidgetViewController,
+            @escaping ([String: Any]?, Error?) -> Void
+        ) -> Void
+    ) {
+        Task { @MainActor [weak self] in
+            guard let controller = self?.controller else {
+                result(FlutterError(code: "not-open", message: "Widget is not open", details: nil))
+                return
+            }
+            let invoke = {
+                run(controller) { [weak self] data, error in
+                    self?.finishFlutter(result, data: data, error: error)
+                }
+            }
+            if presentIfMinimized,
+               controller.presentingViewController == nil,
+               controller.configuration.effectiveKeepAlive,
+               let host = Self.topViewController() {
+                controller.restore()
+                host.present(controller, animated: true, completion: invoke)
+                return
+            }
+            invoke()
+        }
+    }
+
+    private func finishFlutter(
+        _ result: @escaping FlutterResult,
+        data: [String: Any]?,
+        error: Error?
+    ) {
+        if let error {
+            let commandError = error as? ZintroWidgetCommandError
+            result(
+                FlutterError(
+                    code: commandError?.code ?? "widget-error",
+                    message: commandError?.message ?? error.localizedDescription,
+                    details: nil
+                )
+            )
+            return
+        }
+        let cleaned = Self.cleanPayload(data ?? [:])
+        result(cleaned is [String: Any] ? cleaned : [String: Any]())
+    }
+
     private func forward(_ event: ZintroWidgetEvent) {
         var payload: [String: Any] = [:]
         switch event {
@@ -158,10 +369,48 @@ public class ZintroWidgetPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
             if let publicId {
                 payload["publicId"] = publicId
             }
+        default:
+            payload = [
+                "event": event.name,
+                "payload": Self.cleanPayload(event.payload) as? [String: Any] ?? [:],
+            ]
         }
         DispatchQueue.main.async { [weak self] in
             self?.eventSink?(payload)
         }
+    }
+
+    private static func permissionStatus(_ status: UNAuthorizationStatus) -> String {
+        switch status {
+        case .authorized, .provisional, .ephemeral:
+            return "granted"
+        case .denied:
+            return "denied"
+        case .notDetermined:
+            return "prompt"
+        @unknown default:
+            return "unsupported"
+        }
+    }
+
+    private static func cleanPayload(_ value: Any) -> Any {
+        if value is NSNull {
+            return NSNull()
+        }
+        if let dictionary = value as? [String: Any] {
+            var cleaned: [String: Any] = [:]
+            for (key, entry) in dictionary {
+                let cleanedEntry = cleanPayload(entry)
+                if !(cleanedEntry is NSNull) {
+                    cleaned[key] = cleanedEntry
+                }
+            }
+            return cleaned
+        }
+        if let array = value as? [Any] {
+            return array.map { cleanPayload($0) }.filter { !($0 is NSNull) }
+        }
+        return value
     }
 
     @MainActor

@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -14,7 +15,10 @@ import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONArray
+import org.json.JSONObject
 import space.zintro.widget.ZintroWidgetCommand
+import space.zintro.widget.ZintroWidgetCommandError
 import space.zintro.widget.ZintroWidgetConfiguration
 import space.zintro.widget.ZintroWidgetEvent
 import space.zintro.widget.ZintroWidgetSystemBars
@@ -32,6 +36,7 @@ class ZintroWidgetPlugin :
     private var eventSink: EventChannel.EventSink? = null
     private var dialog: Dialog? = null
     private var widgetView: ZintroWidgetView? = null
+    private var activeConfiguration: ZintroWidgetConfiguration? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -79,6 +84,25 @@ class ZintroWidgetPlugin :
                 result.success(null)
             }
             "send" -> send(call, result)
+            "getUnread" -> {
+                val arguments = call.arguments as? Map<*, *>
+                withView(result) { view, callback ->
+                    view.getUnread(arguments?.get("publicId") as? String, callback)
+                }
+            }
+            "markRead" -> {
+                val arguments = call.arguments as? Map<*, *>
+                withView(result) { view, callback ->
+                    view.markRead(arguments?.get("conversationId") as? String, callback)
+                }
+            }
+            "openConversation" -> openConversation(call, result)
+            "getState" -> withView(result) { view, callback -> view.getState(callback) }
+            "requestPushPermission" -> requestPushPermission(result)
+            "getPushPermission" -> getPushPermission(result)
+            "registerPushToken" -> registerPushToken(call, result)
+            "unregisterPushToken" -> unregisterPushToken(call, result)
+            "handleNotificationOpened" -> handleNotificationOpened(call, result)
             else -> result.notImplemented()
         }
     }
@@ -119,6 +143,8 @@ class ZintroWidgetPlugin :
                 chatLocale = arguments["chatLocale"] as? String,
                 panelCorners = arguments["panelCorners"] as? String
                     ?: ZintroWidgetConfiguration.PANEL_CORNERS_ROUNDED,
+                keepAliveWhenMinimized = arguments["keepAliveWhenMinimized"] as? Boolean ?: false,
+                monitorIncoming = arguments["monitorIncoming"] as? Boolean ?: false,
             )
         } catch (error: Exception) {
             result.error("bad-configuration", error.message, null)
@@ -165,7 +191,159 @@ class ZintroWidgetPlugin :
         result.success(null)
     }
 
+    private fun openConversation(call: MethodCall, result: MethodChannel.Result) {
+        val arguments = call.arguments as? Map<*, *>
+        val conversationId = arguments?.get("conversationId") as? String
+        if (conversationId.isNullOrBlank()) {
+            result.error("bad-arguments", "conversationId is required", null)
+            return
+        }
+        withView(result, restoreIfMinimized = true) { view, callback ->
+            view.openConversation(
+                publicId = arguments?.get("publicId") as? String,
+                conversationId = conversationId,
+                messageId = arguments?.get("messageId") as? String,
+                notificationOpened = false,
+                callback = callback,
+            )
+        }
+    }
+
+    private fun requestPushPermission(result: MethodChannel.Result) {
+        val view = widgetView
+        if (view == null) {
+            val host = activity
+            val status = if (host != null) {
+                ZintroWidgetView.pushPermissionStatus(host)
+            } else {
+                "unsupported"
+            }
+            result.success(mapOf("status" to status))
+            return
+        }
+        view.requestPushPermission { status ->
+            mainHandler.post { result.success(mapOf("status" to status)) }
+        }
+    }
+
+    private fun getPushPermission(result: MethodChannel.Result) {
+        val view = widgetView
+        val status = when {
+            view != null -> view.getPushPermission()
+            activity != null -> ZintroWidgetView.pushPermissionStatus(activity!!)
+            else -> "unsupported"
+        }
+        result.success(mapOf("status" to status))
+    }
+
+    private fun registerPushToken(call: MethodCall, result: MethodChannel.Result) {
+        val arguments = call.arguments as? Map<*, *>
+        val provider = arguments?.get("provider") as? String
+        val platform = arguments?.get("platform") as? String
+        val token = arguments?.get("token") as? String
+        if (provider == null || platform == null || token == null) {
+            result.error("bad-arguments", "provider, platform and token are required", null)
+            return
+        }
+        val device = (arguments?.get("device") as? Map<*, *>)?.let(::toJsonObject)
+        withView(result) { view, callback ->
+            view.registerPushToken(
+                provider = provider,
+                platform = platform,
+                token = token,
+                environment = arguments?.get("environment") as? String,
+                locale = arguments?.get("locale") as? String,
+                device = device,
+                callback = callback,
+            )
+        }
+    }
+
+    private fun unregisterPushToken(call: MethodCall, result: MethodChannel.Result) {
+        val arguments = call.arguments as? Map<*, *>
+        val provider = arguments?.get("provider") as? String
+        val token = arguments?.get("token") as? String
+        if (provider == null || token == null) {
+            result.error("bad-arguments", "provider and token are required", null)
+            return
+        }
+        withView(result) { view, callback ->
+            view.unregisterPushToken(
+                provider = provider,
+                token = token,
+                platform = arguments?.get("platform") as? String,
+                callback = callback,
+            )
+        }
+    }
+
+    private fun handleNotificationOpened(call: MethodCall, result: MethodChannel.Result) {
+        val arguments = call.arguments as? Map<*, *> ?: emptyMap<String, Any?>()
+        val nested = arguments["payload"] as? Map<*, *>
+        val raw = if (nested != null) {
+            buildMap<String, Any?> {
+                arguments.forEach { (key, value) ->
+                    if (key is String) put(key, value)
+                }
+                nested.forEach { (key, value) ->
+                    if (key is String && value != null) put(key, value)
+                }
+                remove("payload")
+            }
+        } else {
+            arguments
+        }
+        val payload = toJsonObject(raw)
+        withView(result, restoreIfMinimized = true) { view, callback ->
+            view.handleNotificationOpened(payload, callback)
+        }
+    }
+
+    private fun withView(
+        result: MethodChannel.Result,
+        restoreIfMinimized: Boolean = false,
+        block: (ZintroWidgetView, (JSONObject?, ZintroWidgetCommandError?) -> Unit) -> Unit,
+    ) {
+        runOnMain {
+            val view = widgetView
+            if (view == null) {
+                result.error("not-open", "Widget is not open", null)
+                return@runOnMain
+            }
+            if (restoreIfMinimized &&
+                activeConfiguration?.effectiveKeepAlive == true &&
+                dialog?.isShowing != true
+            ) {
+                restoreWidget()
+            }
+            block(view) { payload, error ->
+                mainHandler.post {
+                    if (error != null) {
+                        result.error(error.code, error.message, null)
+                    } else {
+                        result.success(jsonToDart(payload))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun runOnMain(action: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            action()
+        } else {
+            mainHandler.post { action() }
+        }
+    }
+
     private fun showWidget(activity: Activity, configuration: ZintroWidgetConfiguration) {
+        if (widgetView != null && dialog != null && activeConfiguration != null &&
+            activeConfiguration?.publicId == configuration.publicId &&
+            activeConfiguration?.effectiveKeepAlive == true
+        ) {
+            restoreWidget()
+            return
+        }
         dismissWidget()
         val next = Dialog(activity, space.zintro.widget.R.style.Theme_ZintroWidget_Dialog)
         val view = ZintroWidgetView(activity).apply {
@@ -187,6 +365,7 @@ class ZintroWidgetPlugin :
             view.destroy()
             if (widgetView === view) {
                 widgetView = null
+                activeConfiguration = null
                 if (dialog === next) {
                     dialog = null
                 }
@@ -195,21 +374,51 @@ class ZintroWidgetPlugin :
         next.show()
         dialog = next
         widgetView = view
+        activeConfiguration = configuration
         view.requestApplyInsets()
         view.load(configuration)
     }
 
+    private fun hideWidget() {
+        val current = dialog
+        if (current != null && current.isShowing) {
+            current.hide()
+        }
+    }
+
+    private fun restoreWidget() {
+        val current = dialog
+        if (current != null && !current.isShowing) {
+            current.show()
+        }
+        widgetView?.let { view ->
+            view.visibility = View.VISIBLE
+            view.restore()
+        }
+    }
+
     private fun dismissWidget() {
         val current = dialog
+        val view = widgetView
         dialog = null
-        current?.dismiss()
+        widgetView = null
+        activeConfiguration = null
+        if (current != null) {
+            current.setOnDismissListener(null)
+            current.dismiss()
+        }
+        view?.destroy()
     }
 
     private fun forward(event: ZintroWidgetEvent) {
-        val payload = when (event) {
+        val payload: Map<String, Any?> = when (event) {
             ZintroWidgetEvent.Ready -> mapOf("type" to "ready")
             ZintroWidgetEvent.Minimize -> {
-                dismissWidget()
+                if (activeConfiguration?.effectiveKeepAlive == true) {
+                    hideWidget()
+                } else {
+                    dismissWidget()
+                }
                 mapOf("type" to "minimize")
             }
             ZintroWidgetEvent.Maximize -> mapOf("type" to "maximize")
@@ -217,9 +426,45 @@ class ZintroWidgetPlugin :
                 put("type", "configForbidden")
                 event.publicId?.let { put("publicId", it) }
             }
-            else -> mapOf("type" to "unknown")
+            else -> mapOf(
+                "event" to event.eventName,
+                "payload" to event.payloadMap(),
+            )
         }
         mainHandler.post { eventSink?.success(payload) }
+    }
+
+    private fun jsonToDart(value: Any?): Any? = when (value) {
+        null, JSONObject.NULL -> null
+        is JSONObject -> buildMap {
+            val keys = value.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                put(key, jsonToDart(value.opt(key)))
+            }
+        }
+        is JSONArray -> (0 until value.length()).map { index ->
+            jsonToDart(value.opt(index))
+        }
+        else -> value
+    }
+
+    private fun toJsonObject(map: Map<*, *>): JSONObject = JSONObject().apply {
+        for ((key, value) in map) {
+            if (key is String) {
+                put(key, toJsonValue(value))
+            }
+        }
+    }
+
+    private fun toJsonValue(value: Any?): Any = when (value) {
+        null -> JSONObject.NULL
+        is Map<*, *> -> toJsonObject(value)
+        is List<*> -> JSONArray().apply {
+            for (entry in value) put(toJsonValue(entry))
+        }
+        is Boolean, is Number, is String -> value
+        else -> value.toString()
     }
 
     // MARK: - EventChannel.StreamHandler

@@ -19,12 +19,69 @@ public enum ZintroWidgetBridge {
         (function () {
           if (window.__zintroNativeBridgeInstalled) { return; }
           window.__zintroNativeBridgeInstalled = true;
-          var forwarded = {
+          var legacyTypes = {
             'zintro-widget-ready': true,
             'zintro-widget-minimize': true,
             'zintro-widget-maximize': true,
             'zintro-widget-config-forbidden': true
           };
+          var eventNames = {
+            'ready': true,
+            'open': true,
+            'minimize': true,
+            'close': true,
+            'maximize': true,
+            'visibilityChanged': true,
+            'configLoaded': true,
+            'configChanged': true,
+            'configForbidden': true,
+            'messageReceived': true,
+            'unreadChanged': true,
+            'typingChanged': true,
+            'conversationUpdated': true,
+            'call': true,
+            'externalLink': true,
+            'sessionChanged': true,
+            'connectionStateChanged': true,
+            'error': true,
+            'pushPermissionChanged': true,
+            'pushTokenChanged': true,
+            'notificationOpened': true
+          };
+          var MAX_PAYLOAD_DEPTH = 4;
+          var MAX_PAYLOAD_KEYS = 40;
+          var MAX_STRING_LENGTH = 4000;
+          var MAX_ARRAY_LENGTH = 50;
+          var MAX_ID_LENGTH = 120;
+          var MAX_PUBLIC_ID_LENGTH = 200;
+          function sanitizeValue(value, depth) {
+            if (typeof value === 'string') { return value.slice(0, MAX_STRING_LENGTH); }
+            if (typeof value === 'number') { return isFinite(value) ? value : null; }
+            if (typeof value === 'boolean' || value === null) { return value; }
+            if (depth >= MAX_PAYLOAD_DEPTH) { return null; }
+            if (Array.isArray(value)) {
+              var items = [];
+              for (var i = 0; i < value.length && i < MAX_ARRAY_LENGTH; i += 1) {
+                items.push(sanitizeValue(value[i], depth + 1));
+              }
+              return items;
+            }
+            if (typeof value === 'object') {
+              var out = {};
+              var keys = Object.keys(value);
+              for (var k = 0; k < keys.length && k < MAX_PAYLOAD_KEYS; k += 1) {
+                out[String(keys[k]).slice(0, 120)] = sanitizeValue(value[keys[k]], depth + 1);
+              }
+              return out;
+            }
+            return null;
+          }
+          function sanitizePayload(payload) {
+            if (!payload || typeof payload !== 'object' || Array.isArray(payload)) { return {}; }
+            var safe = sanitizeValue(payload, 0);
+            if (!safe || typeof safe !== 'object' || Array.isArray(safe)) { return {}; }
+            return safe;
+          }
           function lockZoom() {
             try {
               var root = document.head || document.documentElement;
@@ -84,18 +141,68 @@ public enum ZintroWidgetBridge {
           }
           function emitWidgetMessage(data) {
             if (!data || typeof data !== 'object' || typeof data.type !== 'string') { return; }
-            if (!forwarded[data.type]) { return; }
-            var payload = { kind: 'widget', data: { type: data.type } };
-            if (typeof data.publicId === 'string' && data.publicId.length > 0) {
-              payload.data.publicId = data.publicId.slice(0, 200);
+            if (legacyTypes[data.type]) {
+              var payload = { kind: 'widget', data: { type: data.type } };
+              if (typeof data.publicId === 'string' && data.publicId.length > 0) {
+                payload.data.publicId = data.publicId.slice(0, MAX_PUBLIC_ID_LENGTH);
+              }
+              post(payload);
+              return;
             }
-            post(payload);
+            if (data.type === 'zintro-widget-event') {
+              if (typeof data.event !== 'string' || !eventNames[data.event]) { return; }
+              post({
+                kind: 'widget',
+                data: {
+                  type: 'zintro-widget-event',
+                  event: data.event,
+                  payload: sanitizePayload(data.payload),
+                  version: 1
+                }
+              });
+              return;
+            }
+            if (data.type === 'zintro-widget-command-result') {
+              if (typeof data.id !== 'string' || data.id.length === 0 || data.id.length > MAX_ID_LENGTH) { return; }
+              if (typeof data.ok !== 'boolean') { return; }
+              if (data.ok) {
+                post({
+                  kind: 'widget',
+                  data: {
+                    type: 'zintro-widget-command-result',
+                    id: data.id,
+                    ok: true,
+                    result: sanitizeValue(data.result, 0)
+                  }
+                });
+                return;
+              }
+              var error = data.error && typeof data.error === 'object' && !Array.isArray(data.error) ? data.error : {};
+              post({
+                kind: 'widget',
+                data: {
+                  type: 'zintro-widget-command-result',
+                  id: data.id,
+                  ok: false,
+                  error: {
+                    code: typeof error.code === 'string' ? error.code.slice(0, 80) : 'widget_error',
+                    message: typeof error.message === 'string' ? error.message.slice(0, 500) : 'Widget command failed',
+                    retryable: error.retryable === true,
+                    scope: typeof error.scope === 'string' ? error.scope.slice(0, 60) : 'widget'
+                  }
+                }
+              });
+              return;
+            }
+          }
+          function isAllowedType(type) {
+            return !!legacyTypes[type] || type === 'zintro-widget-event' || type === 'zintro-widget-command-result';
           }
           window.__zintroNativeEmit = emitWidgetMessage;
           window.addEventListener('message', function (event) {
             var data = event.data;
             if (!data || typeof data !== 'object' || typeof data.type !== 'string') { return; }
-            if (!forwarded[data.type]) { return; }
+            if (!isAllowedType(data.type)) { return; }
             if (event.source !== window.parent && event.source !== window) { return; }
             emitWidgetMessage(data);
           }, true);

@@ -1,14 +1,36 @@
 import { WebPlugin } from '@capacitor/core'
 import type {
+  ZintroWidgetActivateConversationResult,
   ZintroWidgetCommand,
   ZintroWidgetEventType,
+  ZintroWidgetHostEventName,
+  ZintroWidgetNotificationOpenResult,
+  ZintroWidgetNotificationOpenedPayload,
   ZintroWidgetOptions,
   ZintroWidgetPlugin,
+  ZintroWidgetPushPermissionChangedPayload,
+  ZintroWidgetRegisterPushTokenOptions,
+  ZintroWidgetRegisterPushTokenResult,
+  ZintroWidgetState,
+  ZintroWidgetUnreadSnapshot,
+  ZintroWidgetUnregisterPushTokenOptions,
+  ZintroWidgetUnregisterPushTokenResult,
 } from './definitions.js'
 
 interface ZinBotApi {
   open?: () => unknown
   close?: () => unknown
+  getUnread?: (options?: Record<string, unknown>) => unknown
+  markRead?: (options?: Record<string, unknown>) => unknown
+  openConversation?: (options?: Record<string, unknown>) => unknown
+  getState?: () => unknown
+  requestPushPermission?: () => unknown
+  getPushPermission?: () => unknown
+  registerPushToken?: (options?: Record<string, unknown>) => unknown
+  unregisterPushToken?: (options?: Record<string, unknown>) => unknown
+  handleNotificationOpened?: (payload?: Record<string, unknown>) => unknown
+  on?: (event: string, handler: (payload: Record<string, unknown>) => void) => unknown
+  off?: (event: string, handler: (payload: Record<string, unknown>) => void) => unknown
 }
 
 interface ZintroWindow extends Window {
@@ -20,6 +42,47 @@ const EVENT_TYPES: Record<string, ZintroWidgetEventType> = {
   'zintro-widget-minimize': 'minimize',
   'zintro-widget-maximize': 'maximize',
   'zintro-widget-config-forbidden': 'configForbidden',
+}
+
+const CATALOG_EVENT_NAMES: readonly ZintroWidgetHostEventName[] = [
+  'ready',
+  'open',
+  'minimize',
+  'close',
+  'maximize',
+  'visibilityChanged',
+  'configLoaded',
+  'configChanged',
+  'configForbidden',
+  'messageReceived',
+  'unreadChanged',
+  'typingChanged',
+  'conversationUpdated',
+  'call',
+  'externalLink',
+  'sessionChanged',
+  'connectionStateChanged',
+  'error',
+  'pushPermissionChanged',
+  'pushTokenChanged',
+  'notificationOpened',
+]
+
+const LEGACY_NAMED_EVENTS: ReadonlySet<string> = new Set([
+  'ready',
+  'minimize',
+  'maximize',
+  'configForbidden',
+])
+
+function isCatalogEventName(value: unknown): value is ZintroWidgetHostEventName {
+  return typeof value === 'string' && (CATALOG_EVENT_NAMES as readonly string[]).includes(value)
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {}
 }
 
 /**
@@ -57,9 +120,116 @@ export class ZintroWidgetWeb extends WebPlugin implements ZintroWidgetPlugin {
     frame.contentWindow.postMessage(toPayload(command), this.widgetOrigin)
   }
 
+  async getUnread(options?: { publicId?: string }): Promise<ZintroWidgetUnreadSnapshot> {
+    const api = await this.requireApi()
+    if (api.getUnread === undefined) {
+      throw new Error('ZinTro widget does not support getUnread')
+    }
+    const result = asRecord(await api.getUnread(options ?? {}))
+    return result as unknown as ZintroWidgetUnreadSnapshot
+  }
+
+  async markRead(options?: { conversationId?: string }): Promise<ZintroWidgetUnreadSnapshot> {
+    const api = await this.requireApi()
+    if (api.markRead === undefined) {
+      throw new Error('ZinTro widget does not support markRead')
+    }
+    const result = asRecord(await api.markRead(options ?? {}))
+    return result as unknown as ZintroWidgetUnreadSnapshot
+  }
+
+  async openConversation(options: {
+    publicId?: string
+    conversationId: string
+    messageId?: string
+  }): Promise<ZintroWidgetActivateConversationResult> {
+    const api = await this.requireApi()
+    if (api.openConversation === undefined) {
+      throw new Error('ZinTro widget does not support openConversation')
+    }
+    const result = asRecord(await api.openConversation(options))
+    return result as unknown as ZintroWidgetActivateConversationResult
+  }
+
+  async getState(): Promise<ZintroWidgetState> {
+    const api = await this.requireApi()
+    if (api.getState === undefined) {
+      throw new Error('ZinTro widget does not support getState')
+    }
+    const result = asRecord(await api.getState())
+    return result as unknown as ZintroWidgetState
+  }
+
+  async getPushPermission(): Promise<{ status: ZintroWidgetPushPermissionChangedPayload['status'] }> {
+    const api = await this.requireApi()
+    if (api.getPushPermission === undefined) {
+      throw new Error('ZinTro widget does not support getPushPermission')
+    }
+    const result = asRecord(await api.getPushPermission())
+    return { status: normalizePermissionStatus(result['status']) }
+  }
+
+  async requestPushPermission(): Promise<{
+    status: ZintroWidgetPushPermissionChangedPayload['status']
+  }> {
+    const api = await this.requireApi()
+    if (api.requestPushPermission === undefined) {
+      throw new Error('ZinTro widget does not support requestPushPermission')
+    }
+    const result = asRecord(await api.requestPushPermission())
+    return { status: normalizePermissionStatus(result['status']) }
+  }
+
+  async registerPushToken(
+    options: ZintroWidgetRegisterPushTokenOptions
+  ): Promise<ZintroWidgetRegisterPushTokenResult> {
+    const api = await this.requireApi()
+    if (api.registerPushToken === undefined) {
+      throw new Error('ZinTro widget does not support registerPushToken')
+    }
+    const result = asRecord(
+      await api.registerPushToken(options as unknown as Record<string, unknown>)
+    )
+    return result as ZintroWidgetRegisterPushTokenResult
+  }
+
+  async unregisterPushToken(
+    options: ZintroWidgetUnregisterPushTokenOptions
+  ): Promise<ZintroWidgetUnregisterPushTokenResult> {
+    const api = await this.requireApi()
+    if (api.unregisterPushToken === undefined) {
+      throw new Error('ZinTro widget does not support unregisterPushToken')
+    }
+    const result = asRecord(
+      await api.unregisterPushToken(options as unknown as Record<string, unknown>)
+    )
+    return { removed: result['removed'] === true }
+  }
+
+  async handleNotificationOpened(
+    payload: ZintroWidgetNotificationOpenedPayload & { [key: string]: unknown }
+  ): Promise<ZintroWidgetNotificationOpenResult> {
+    const api = await this.requireApi()
+    if (api.handleNotificationOpened === undefined) {
+      throw new Error('ZinTro widget does not support handleNotificationOpened')
+    }
+    const result = asRecord(await api.handleNotificationOpened(payload))
+    return result as ZintroWidgetNotificationOpenResult
+  }
+
   private frame(): HTMLIFrameElement | null {
     const element = document.querySelector('iframe[data-zintro-global-widget]')
     return element instanceof HTMLIFrameElement ? element : null
+  }
+
+  private async requireApi(): Promise<ZinBotApi> {
+    const existing = getWindow().ZinBot
+    if (existing !== undefined) return existing
+    const api = await this.waitForApi()
+    if (api === null) {
+      throw new Error('ZinTro widget did not initialise')
+    }
+    return api
   }
 
   /**
@@ -120,17 +290,60 @@ export class ZintroWidgetWeb extends WebPlugin implements ZintroWidgetPlugin {
       const frame = this.frame()
       if (frame === null || event.source !== frame.contentWindow) return
       if (event.origin !== this.widgetOrigin) return
-      const payload = event.data as { type?: unknown; publicId?: unknown } | null
+      const payload = event.data as { type?: unknown } | null
       if (payload === null || typeof payload.type !== 'string') return
-      const type = EVENT_TYPES[payload.type]
-      if (type === undefined) return
-      if (type === 'ready') this.sendPrefill()
-      const publicId =
-        type === 'configForbidden' && typeof payload.publicId === 'string'
-          ? payload.publicId.slice(0, 200)
-          : undefined
-      this.notifyListeners('widgetEvent', publicId === undefined ? { type } : { type, publicId })
+      const record = asRecord(payload)
+      const legacyType = EVENT_TYPES[payload.type]
+      if (legacyType !== undefined) {
+        this.handleLegacyEvent(legacyType, record)
+        return
+      }
+      if (payload.type === 'zintro-widget-event') {
+        this.handleEnvelope(record)
+      }
     })
+  }
+
+  private handleLegacyEvent(
+    type: ZintroWidgetEventType,
+    record: Record<string, unknown>
+  ): void {
+    if (type === 'ready') this.sendPrefill()
+    const publicId =
+      type === 'configForbidden' && typeof record['publicId'] === 'string'
+        ? record['publicId'].slice(0, 200)
+        : undefined
+    this.notifyListeners('widgetEvent', publicId === undefined ? { type } : { type, publicId })
+    let namedPayload: Record<string, unknown> = {}
+    if (type === 'maximize') {
+      namedPayload = {
+        expanded: typeof record['expanded'] === 'boolean' ? record['expanded'] : false,
+      }
+    } else if (type === 'configForbidden' && publicId !== undefined) {
+      namedPayload = { publicId }
+    }
+    this.notifyNamed(type, namedPayload)
+  }
+
+  private handleEnvelope(record: Record<string, unknown>): void {
+    const name = record['event']
+    if (!isCatalogEventName(name)) return
+    const payload = asRecord(record['payload'])
+    if (name === 'ready') this.sendPrefill()
+    this.notifyNamed(name, payload)
+    if (!LEGACY_NAMED_EVENTS.has(name)) return
+    const legacy: Record<string, unknown> = { type: name }
+    if (name === 'configForbidden' && typeof payload['publicId'] === 'string') {
+      legacy['publicId'] = payload['publicId'].slice(0, 200)
+    }
+    if (name === 'maximize' && typeof payload['expanded'] === 'boolean') {
+      legacy['expanded'] = payload['expanded']
+    }
+    this.notifyListeners('widgetEvent', legacy)
+  }
+
+  private notifyNamed(name: ZintroWidgetHostEventName, payload: Record<string, unknown>): void {
+    void this.notifyListeners(name, payload)
   }
 
   private sendPrefill(): void {
@@ -154,6 +367,14 @@ function normalizeOrigin(value: string): string {
   const origin = new URL(value).origin
   if (origin === 'null') throw new Error('invalid widgetOrigin')
   return origin
+}
+
+function normalizePermissionStatus(
+  value: unknown
+): ZintroWidgetPushPermissionChangedPayload['status'] {
+  return value === 'granted' || value === 'denied' || value === 'prompt' || value === 'unsupported'
+    ? value
+    : 'unsupported'
 }
 
 function pagePathOf(value: string | undefined): string | undefined {

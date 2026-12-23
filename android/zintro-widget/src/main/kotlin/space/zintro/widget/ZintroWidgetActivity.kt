@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.net.Uri
+import android.view.View
 
 /**
  * Ready-to-use full-screen widget host.
@@ -19,6 +20,8 @@ import android.net.Uri
  */
 class ZintroWidgetActivity : ComponentActivity() {
     private var widgetView: ZintroWidgetView? = null
+    private var configuration: ZintroWidgetConfiguration? = null
+    private var minimizedForKeepAlive = false
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
 
     private val fileChooser =
@@ -43,12 +46,19 @@ class ZintroWidgetActivity : ComponentActivity() {
             finish()
             return
         }
+        this.configuration = configuration
 
         val view = ZintroWidgetView(this).apply {
             applyImeInsets = true
             applySystemBarInsets = true
             onEvent = { event ->
-                if (event == ZintroWidgetEvent.Minimize) finish()
+                if (event == ZintroWidgetEvent.Minimize) {
+                    if (configuration.effectiveKeepAlive) {
+                        minimizeForKeepAlive()
+                    } else {
+                        finish()
+                    }
+                }
             }
             onFileChooser = { callback, params ->
                 pendingFileCallback?.onReceiveValue(null)
@@ -71,6 +81,51 @@ class ZintroWidgetActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val next = readConfiguration(intent) ?: return
+        if (next.publicId != configuration?.publicId) {
+            widgetView?.destroy()
+            widgetView = null
+            configuration = next
+            minimizedForKeepAlive = false
+            val view = ZintroWidgetView(this).apply {
+                applyImeInsets = true
+                applySystemBarInsets = true
+                onEvent = { event ->
+                    if (event == ZintroWidgetEvent.Minimize) {
+                        if (next.effectiveKeepAlive) minimizeForKeepAlive() else finish()
+                    }
+                }
+                onFileChooser = { callback, params ->
+                    pendingFileCallback?.onReceiveValue(null)
+                    pendingFileCallback = callback
+                    fileChooser.launch(params.createIntent())
+                }
+            }
+            widgetView = view
+            setContentView(view)
+            view.requestApplyInsets()
+            view.load(next)
+            return
+        }
+        restoreWidget()
+    }
+
+    /** Restores a hidden keep-alive widget after it was minimized. */
+    fun restoreWidget() {
+        val view = widgetView ?: return
+        minimizedForKeepAlive = false
+        view.visibility = View.VISIBLE
+        view.restore()
+    }
+
+    private fun minimizeForKeepAlive() {
+        minimizedForKeepAlive = true
+        widgetView?.visibility = View.GONE
+    }
+
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<String>,
@@ -83,8 +138,10 @@ class ZintroWidgetActivity : ComponentActivity() {
     override fun onDestroy() {
         pendingFileCallback?.onReceiveValue(null)
         pendingFileCallback = null
+        minimizedForKeepAlive = false
         widgetView?.destroy()
         widgetView = null
+        configuration = null
         super.onDestroy()
     }
 
@@ -99,6 +156,9 @@ class ZintroWidgetActivity : ComponentActivity() {
         private const val EXTRA_THEME_COLOR = "zintro.themeColor"
         private const val EXTRA_THEME_COLOR_END = "zintro.themeColorEnd"
         private const val EXTRA_PANEL_CORNERS = "zintro.panelCorners"
+        private const val EXTRA_CHAT_LOCALE = "zintro.chatLocale"
+        private const val EXTRA_KEEP_ALIVE_WHEN_MINIMIZED = "zintro.keepAliveWhenMinimized"
+        private const val EXTRA_MONITOR_INCOMING = "zintro.monitorIncoming"
 
         fun intent(context: Context, configuration: ZintroWidgetConfiguration): Intent =
             Intent(context, ZintroWidgetActivity::class.java).apply {
@@ -111,6 +171,9 @@ class ZintroWidgetActivity : ComponentActivity() {
                 putExtra(EXTRA_THEME_COLOR, configuration.themeColor)
                 putExtra(EXTRA_THEME_COLOR_END, configuration.themeColorEnd)
                 putExtra(EXTRA_PANEL_CORNERS, configuration.panelCorners)
+                putExtra(EXTRA_CHAT_LOCALE, configuration.chatLocale)
+                putExtra(EXTRA_KEEP_ALIVE_WHEN_MINIMIZED, configuration.keepAliveWhenMinimized)
+                putExtra(EXTRA_MONITOR_INCOMING, configuration.monitorIncoming)
                 if (configuration.prefill.isNotEmpty()) {
                     putExtra(
                         EXTRA_PREFILL,
@@ -145,6 +208,12 @@ class ZintroWidgetActivity : ComponentActivity() {
                     themeColorEnd = intent?.getStringExtra(EXTRA_THEME_COLOR_END),
                     panelCorners = intent?.getStringExtra(EXTRA_PANEL_CORNERS)
                         ?: ZintroWidgetConfiguration.PANEL_CORNERS_ROUNDED,
+                    chatLocale = intent?.getStringExtra(EXTRA_CHAT_LOCALE),
+                    keepAliveWhenMinimized = intent?.getBooleanExtra(
+                        EXTRA_KEEP_ALIVE_WHEN_MINIMIZED,
+                        false,
+                    ) == true,
+                    monitorIncoming = intent?.getBooleanExtra(EXTRA_MONITOR_INCOMING, false) == true,
                 )
             }.getOrNull()
         }

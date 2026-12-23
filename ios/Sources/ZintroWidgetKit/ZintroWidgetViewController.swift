@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import UIKit
+import UserNotifications
 import ZintroWidgetCore
 
 /// A ready-to-present widget panel.
@@ -23,6 +24,10 @@ public final class ZintroWidgetViewController: UIViewController {
     public var expandsOnMaximize = true
     /// When true (default) `zintro-widget-minimize` dismisses the panel.
     public var minimizeDismisses = true
+    /// True while the controller/WebView is retained hidden for keep-alive.
+    public private(set) var isMinimizedForKeepAlive = false
+    /// Current expanded state when the controller owns a sheet.
+    public private(set) var isMaximized = false
     private var lastSafeArea: (top: Int, bottom: Int)?
 
     public init(configuration: ZintroWidgetConfiguration) {
@@ -87,9 +92,13 @@ public final class ZintroWidgetViewController: UIViewController {
 
     public override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        if isBeingDismissed || isMovingFromParent {
-            widgetView.tearDown()
+        guard isBeingDismissed || isMovingFromParent else { return }
+        if configuration.effectiveKeepAlive && isMinimizedForKeepAlive {
+            // Retain the controller/WebView hidden; explicit close/dismiss
+            // clears the minimized flag and tears down normally.
+            return
         }
+        widgetView.tearDown()
     }
 
     /// Applies the panel's medium/large sheet detents when the host presents
@@ -116,11 +125,41 @@ public final class ZintroWidgetViewController: UIViewController {
         widgetView.send(command)
     }
 
+    /// Restores a controller/WebView retained hidden by keep-alive. Call this
+    /// before re-presenting the controller on the next host `open`.
+    public func restore() {
+        isMinimizedForKeepAlive = false
+        widgetView.isHidden = false
+        widgetView.send(.open)
+    }
+
+    /// Alias for hosts that prepare a retained controller before presenting.
+    public func prepareForPresentation() {
+        restore()
+    }
+
+    /// Explicitly closes the widget and tears down the WebView, even when
+    /// keep-alive is enabled.
     public func close() {
+        isMinimizedForKeepAlive = false
+        widgetView.tearDown()
         if let onClose {
             onClose()
         } else {
             dismiss(animated: true)
+        }
+    }
+
+    /// Explicitly destroys the controller/WebView without invoking
+    /// `onClose`/`onDismiss` callbacks. Used by plugin hosts replacing or
+    /// closing an instance they own.
+    public func destroy(animated: Bool = true, completion: (() -> Void)? = nil) {
+        isMinimizedForKeepAlive = false
+        widgetView.tearDown()
+        if presentingViewController != nil {
+            dismiss(animated: animated, completion: completion)
+        } else {
+            completion?()
         }
     }
 
@@ -133,7 +172,7 @@ public final class ZintroWidgetViewController: UIViewController {
             handleMinimize()
         case .maximize:
             handleMaximize()
-        case .configForbidden:
+        default:
             break
         }
         onEvent?(event)
@@ -163,6 +202,10 @@ public final class ZintroWidgetViewController: UIViewController {
     }
 
     private func handleMinimize() {
+        if configuration.effectiveKeepAlive {
+            hideForKeepAlive()
+            return
+        }
         guard let sheet = sheetPresentationController else {
             close()
             return
@@ -173,6 +216,15 @@ public final class ZintroWidgetViewController: UIViewController {
         }
         sheet.animateChanges {
             sheet.selectedDetentIdentifier = .medium
+        }
+        isMaximized = false
+    }
+
+    private func hideForKeepAlive() {
+        isMinimizedForKeepAlive = true
+        widgetView.isHidden = true
+        if presentingViewController != nil {
+            dismiss(animated: true)
         }
     }
 
@@ -185,6 +237,7 @@ public final class ZintroWidgetViewController: UIViewController {
         sheet.animateChanges {
             sheet.selectedDetentIdentifier = next
         }
+        isMaximized = next == .large
     }
 
     private func openExternal(_ url: URL) {
@@ -194,12 +247,282 @@ public final class ZintroWidgetViewController: UIViewController {
             UIApplication.shared.open(url)
         }
     }
+
+    // MARK: - Host commands
+
+    private func hostCommandError(
+        _ code: String,
+        _ message: String,
+        scope: String = "command",
+        retryable: Bool = false
+    ) -> ZintroWidgetCommandError {
+        ZintroWidgetCommandError(
+            code: code,
+            message: message,
+            retryable: retryable,
+            scope: scope
+        )
+    }
+
+    private func normalizedId(_ value: String?, limit: Int) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return String(trimmed.prefix(limit))
+    }
+
+    /// `getUnread` returns the authoritative widget-wide and per-conversation
+    /// unread snapshot.
+    public func getUnread(
+        publicId: String? = nil,
+        completion: @escaping ([String: Any]?, Error?) -> Void
+    ) {
+        var args: [String: Any] = [:]
+        if let publicId = normalizedId(publicId, limit: 200) {
+            args["publicId"] = publicId
+        }
+        widgetView.sendHostCommand(.getUnread, args: args, completion: completion)
+    }
+
+    /// `markRead` clears unread for one conversation (or all when omitted).
+    public func markRead(
+        conversationId: String? = nil,
+        completion: @escaping ([String: Any]?, Error?) -> Void
+    ) {
+        var args: [String: Any] = [:]
+        if let conversationId = normalizedId(conversationId, limit: 120) {
+            args["conversationId"] = conversationId
+        }
+        widgetView.sendHostCommand(.markRead, args: args, completion: completion)
+    }
+
+    /// Opens an exact conversation (optionally focusing a message).
+    public func openConversation(
+        publicId: String? = nil,
+        conversationId: String,
+        messageId: String? = nil,
+        completion: @escaping ([String: Any]?, Error?) -> Void
+    ) {
+        openConversation(
+            publicId: publicId,
+            conversationId: conversationId,
+            messageId: messageId,
+            notificationOpened: false,
+            completion: completion
+        )
+    }
+
+    private func openConversation(
+        publicId: String?,
+        conversationId: String,
+        messageId: String?,
+        notificationOpened: Bool,
+        completion: @escaping ([String: Any]?, Error?) -> Void
+    ) {
+        guard let conversationId = normalizedId(conversationId, limit: 120) else {
+            completion(
+                nil,
+                hostCommandError("invalid_arguments", "conversationId is required", scope: "navigation")
+            )
+            return
+        }
+        var args: [String: Any] = ["conversationId": conversationId]
+        if let publicId = normalizedId(publicId, limit: 200) {
+            args["publicId"] = publicId
+        }
+        if let messageId = normalizedId(messageId, limit: 120) {
+            args["messageId"] = messageId
+        }
+        if notificationOpened {
+            args["notificationOpened"] = true
+        }
+        widgetView.sendHostCommand(.openConversation, args: args, completion: completion)
+    }
+
+    /// Current widget state (open/minimized/visible/panel visibility/...).
+    public func getState(completion: @escaping ([String: Any]?, Error?) -> Void) {
+        widgetView.sendHostCommand(.getState, completion: completion)
+    }
+
+    /// Registers an APNs/FCM token with the widget session. The widget page
+    /// attaches the signed visitor identity when forwarding to the API.
+    public func registerPushToken(
+        provider: String,
+        platform: String,
+        token: String,
+        environment: String? = nil,
+        locale: String? = nil,
+        device: [String: Any]? = nil,
+        completion: @escaping ([String: Any]?, Error?) -> Void
+    ) {
+        let provider = provider.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let platform = platform.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let token = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard provider == "apns" || provider == "fcm" else {
+            completion(nil, hostCommandError("invalid_provider", "provider must be apns or fcm", scope: "push"))
+            return
+        }
+        guard platform == "ios" || platform == "android" else {
+            completion(nil, hostCommandError("invalid_platform", "platform must be ios or android", scope: "push"))
+            return
+        }
+        guard !token.isEmpty, token.count <= 4096 else {
+            completion(nil, hostCommandError("invalid_token", "push token is required", scope: "push"))
+            return
+        }
+        var args: [String: Any] = [
+            "provider": provider,
+            "platform": platform,
+            "token": String(token.prefix(4096)),
+        ]
+        if let environment = normalizedId(environment, limit: 16) {
+            args["environment"] = environment
+        }
+        if let locale = normalizedId(locale, limit: 35) {
+            args["locale"] = locale
+        }
+        if let device = device {
+            args["device"] = device
+        }
+        widgetView.sendHostCommand(.registerPushToken, args: args, completion: completion)
+    }
+
+    public func unregisterPushToken(
+        provider: String,
+        token: String,
+        platform: String? = nil,
+        completion: @escaping ([String: Any]?, Error?) -> Void
+    ) {
+        let provider = provider.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let token = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard provider == "apns" || provider == "fcm" else {
+            completion(nil, hostCommandError("invalid_provider", "provider must be apns or fcm", scope: "push"))
+            return
+        }
+        guard !token.isEmpty, token.count <= 4096 else {
+            completion(nil, hostCommandError("invalid_token", "push token is required", scope: "push"))
+            return
+        }
+        var args: [String: Any] = [
+            "provider": provider,
+            "token": String(token.prefix(4096)),
+        ]
+        if let platform = normalizedId(platform, limit: 16) {
+            args["platform"] = platform.lowercased()
+        }
+        widgetView.sendHostCommand(.unregisterPushToken, args: args, completion: completion)
+    }
+
+    /// Handles a notification tap from the host app's push delegate and opens
+    /// the exact conversation/message, emitting `notificationOpened`.
+    public func handleNotificationOpened(
+        payload: [String: Any],
+        completion: (([String: Any]?, Error?) -> Void)? = nil
+    ) {
+        let data = Self.notificationPayloadData(payload)
+        let publicId = Self.firstString(data, keys: ["publicId", "public_id"])
+        let conversationId = Self.firstString(data, keys: ["conversationId", "conversation_id"])
+        let messageId = Self.firstString(data, keys: ["messageId", "message_id"])
+        guard let conversationId, !conversationId.isEmpty else {
+            completion?(
+                nil,
+                hostCommandError("invalid_arguments", "conversationId is required", scope: "navigation")
+            )
+            return
+        }
+        openConversation(
+            publicId: publicId,
+            conversationId: conversationId,
+            messageId: messageId,
+            notificationOpened: true,
+            completion: completion ?? { _, _ in }
+        )
+    }
+
+    // MARK: - Push permission (native OS permission)
+
+    public func getPushPermission(completion: @escaping ([String: Any]?, Error?) -> Void) {
+        UNUserNotificationCenter.current().getNotificationSettings { [weak self] settings in
+            let status = Self.pushPermissionStatus(settings.authorizationStatus)
+            DispatchQueue.main.async {
+                self?.emitPushPermission(status)
+                completion(["status": status], nil)
+            }
+        }
+    }
+
+    public func requestPushPermission(completion: @escaping ([String: Any]?, Error?) -> Void) {
+        UNUserNotificationCenter.current().requestAuthorization(
+            options: [.alert, .badge, .sound]
+        ) { [weak self] _, _ in
+            UNUserNotificationCenter.current().getNotificationSettings { settings in
+                let status = Self.pushPermissionStatus(settings.authorizationStatus)
+                DispatchQueue.main.async {
+                    self?.emitPushPermission(status)
+                    completion(["status": status], nil)
+                }
+            }
+        }
+    }
+
+    private func emitPushPermission(_ status: String) {
+        onEvent?(.pushPermissionChanged(ZintroWidgetPushPermissionPayload(status: status)))
+    }
+
+    nonisolated static func pushPermissionStatus(_ status: UNAuthorizationStatus) -> String {
+        switch status {
+        case .authorized, .provisional, .ephemeral:
+            return "granted"
+        case .denied:
+            return "denied"
+        case .notDetermined:
+            return "prompt"
+        @unknown default:
+            return "unsupported"
+        }
+    }
+
+    private static func notificationPayloadData(_ payload: [String: Any]) -> [String: Any] {
+        var result = payload
+        if let nested = payload["data"] as? [String: Any] {
+            for (key, value) in nested where result[key] == nil {
+                result[key] = value
+            }
+        }
+        if let nested = payload["payload"] as? [String: Any] {
+            for (key, value) in nested where result[key] == nil {
+                result[key] = value
+            }
+        }
+        if let raw = payload["payload"] as? String,
+           let data = raw.data(using: .utf8),
+           let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            for (key, value) in parsed where result[key] == nil {
+                result[key] = value
+            }
+        }
+        return result
+    }
+
+    private static func firstString(_ payload: [String: Any], keys: [String]) -> String? {
+        for key in keys {
+            if let value = payload[key] as? String, !value.isEmpty {
+                return value
+            }
+        }
+        return nil
+    }
 }
 
 extension ZintroWidgetViewController: UIAdaptivePresentationControllerDelegate {
     public func presentationControllerDidDismiss(
         _ presentationController: UIPresentationController
     ) {
+        if configuration.effectiveKeepAlive && isMinimizedForKeepAlive {
+            return
+        }
+        isMinimizedForKeepAlive = false
+        widgetView.tearDown()
         onDismiss?()
     }
 }

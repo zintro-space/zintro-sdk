@@ -23,7 +23,12 @@ public final class ZintroWidgetWebView: UIView {
     private let bridge: ZintroWidgetBridgeCoordinator
     private let audioSession: ZintroWidgetAudioSession
     private var isReady = false
-    private var pendingCommands: [ZintroWidgetCommand] = []
+    private enum QueuedCommand {
+        case legacy(ZintroWidgetCommand)
+        case host(ZintroWidgetHostCommand)
+    }
+    private var pendingCommands: [QueuedCommand] = []
+    private var pendingHostCommands: [String: ([String: Any]?, Error?) -> Void] = [:]
     private var didLoad = false
     private var didTearDown = false
 
@@ -77,6 +82,9 @@ public final class ZintroWidgetWebView: UIView {
 
         bridge.onEvent = { [weak self] event in
             self?.handle(event)
+        }
+        bridge.onCommandResult = { [weak self] response in
+            self?.handle(response)
         }
 
         webView.translatesAutoresizingMaskIntoConstraints = false
@@ -156,10 +164,36 @@ public final class ZintroWidgetWebView: UIView {
     /// race the page's listener registration.
     public func send(_ command: ZintroWidgetCommand) {
         guard isReady else {
-            pendingCommands.append(command)
+            pendingCommands.append(.legacy(command))
             return
         }
         evaluate(command)
+    }
+
+    /// Sends a host catalog command (`getUnread`, `markRead`, ...) with an id
+    /// and resolves the completion when the widget posts a matching result.
+    public func sendHostCommand(
+        _ command: ZintroWidgetHostCommandName,
+        args: [String: Any] = [:],
+        completion: (([String: Any]?, Error?) -> Void)? = nil
+    ) {
+        guard !didTearDown else {
+            completion?(nil, ZintroWidgetCommandError(code: "destroyed", message: "Widget is not available"))
+            return
+        }
+        let request = ZintroWidgetHostCommand(
+            id: UUID().uuidString,
+            command: command,
+            args: args
+        )
+        if let completion {
+            pendingHostCommands[request.id] = completion
+        }
+        guard isReady else {
+            pendingCommands.append(.host(request))
+            return
+        }
+        evaluateHost(request)
     }
 
     public func tearDown() {
@@ -173,7 +207,19 @@ public final class ZintroWidgetWebView: UIView {
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
         bridge.onEvent = nil
+        bridge.onCommandResult = nil
         pendingCommands.removeAll()
+        let pending = pendingHostCommands
+        pendingHostCommands.removeAll()
+        for completion in pending.values {
+            completion(
+                nil,
+                ZintroWidgetCommandError(
+                    code: "destroyed",
+                    message: "Widget was closed before the command completed"
+                )
+            )
+        }
         webView.removeFromSuperview()
     }
 
@@ -188,13 +234,43 @@ public final class ZintroWidgetWebView: UIView {
             isReady = true
             let queued = pendingCommands
             pendingCommands.removeAll()
-            queued.forEach(evaluate)
+            for command in queued {
+                switch command {
+                case let .legacy(legacy):
+                    evaluate(legacy)
+                case let .host(host):
+                    evaluateHost(host)
+                }
+            }
         }
         onEvent?(event)
     }
 
+    private func handle(_ response: ZintroWidgetCommandResponse) {
+        guard let completion = pendingHostCommands.removeValue(forKey: response.id) else {
+            return
+        }
+        if response.ok {
+            completion(response.result as? [String: Any], nil)
+            return
+        }
+        completion(
+            nil,
+            response.error
+                ?? ZintroWidgetCommandError(
+                    code: "widget_error",
+                    message: "Widget command failed"
+                )
+        )
+    }
+
     private func evaluate(_ command: ZintroWidgetCommand) {
         guard let script = ZintroWidgetJavaScript.command(command) else { return }
+        webView.evaluateJavaScript(script, completionHandler: nil)
+    }
+
+    private func evaluateHost(_ command: ZintroWidgetHostCommand) {
+        guard let script = ZintroWidgetJavaScript.hostCommand(command) else { return }
         webView.evaluateJavaScript(script, completionHandler: nil)
     }
 }

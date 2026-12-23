@@ -36,6 +36,7 @@ val configuration = ZintroWidgetConfiguration(
     siteOrigin = "https://your-app.example",
     prefill = mapOf("email" to "visitor@example.com"),
     chatLocale = "es",
+    keepAliveWhenMinimized = true,
 )
 startActivity(ZintroWidgetActivity.intent(context, configuration))
 ```
@@ -44,9 +45,74 @@ Embedded view:
 
 ```kotlin
 val view = ZintroWidgetView(context)
-view.onEvent = { event -> /* ready, minimize, maximize, configForbidden */ }
+view.onEvent = { event -> /* legacy four + typed catalog events */ }
 view.load(configuration)
 ```
+
+## Events, commands and unread state
+
+`ZintroWidgetEvent` is a sealed class with the original four cases (`Ready`,
+`Minimize`, `Maximize`, `ConfigForbidden`) plus typed catalog events (`Open`,
+`Close`, `VisibilityChanged`, `ConfigLoaded`, `ConfigChanged`,
+`MessageReceived`, `UnreadChanged`, `TypingChanged`, `ConversationUpdated`,
+`Call`, `ExternalLink`, `SessionChanged`, `ConnectionStateChanged`, `Error`,
+`PushPermissionChanged`, `PushTokenChanged`, `NotificationOpened`). Each event
+exposes `payloadMap()` with bounded fields.
+
+```kotlin
+view.getUnread { snapshot, error ->
+    // snapshot: totalUnreadCount, conversations, updatedAt
+}
+view.markRead(conversationId = "conversation-id") { snapshot, error -> }
+view.openConversation(conversationId = "conversation-id", messageId = null) { result, error -> }
+view.getState { state, error ->
+    // open, minimized, visible, panelVisible, documentVisible, appForeground,
+    // maximized, activePanel, conversationId, unreadCount
+}
+```
+
+Commands sent before `ready` queue across page reloads. Host command errors
+are `ZintroWidgetCommandError` (`code`, `message`, `retryable`, `scope`); use
+`ZintroWidgetCommand.HostCommand` and `ZintroWidgetCommandResponse` to send or
+parse raw envelopes.
+
+## Keep-alive and push notifications
+
+`keepAliveWhenMinimized = true` or `monitorIncoming = true` hides the view on
+minimize without destroying it, preserving the realtime connection while the
+app is in the foreground. `destroy()` still releases the WebView.
+Background/closed-app awareness relies on FCM push plus `getUnread()`
+reconciliation when the app returns.
+
+The host app owns the Firebase messaging service and notification display. The
+SDK provides permission prompts, token registration, and notification routing:
+
+```kotlin
+view.requestPushPermission { status -> /* granted, denied, prompt, unsupported */ }
+val status = view.getPushPermission()
+view.registerPushToken(
+    provider = "fcm",
+    platform = "android",
+    token = fcmToken,
+    callback = { device, error -> },
+)
+view.unregisterPushToken(
+    provider = "fcm",
+    token = fcmToken,
+    callback = { result, error -> },
+)
+
+// On notification tap:
+view.handleNotificationOpened(payloadJsonObject) { result, error -> }
+```
+
+Token registration requires an active widget session plus signed visitor
+identity (attached by the widget page when forwarding to the API). Tokens are
+encrypted at rest and never logged. Push payloads include `publicId`,
+`conversationId`, `messageId`, unread counts and a deep link;
+`handleNotificationOpened` opens that conversation/message and emits
+`NotificationOpened`. See [`PROTOCOL.md`](../PROTOCOL.md) for the full contract
+and tenant push credential settings.
 
 If you embed the view, make your activity edge-to-edge and keep
 `android:windowSoftInputMode="adjustResize"`:
@@ -102,6 +168,10 @@ result API. Embedded hosts can provide `view.onFileChooser` or forward
 ## Verify
 
 ```sh
-./gradlew :zintro-widget:testDebugUnitTest
+JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-22.jdk/Contents/Home \
+  ./gradlew :zintro-widget:testDebugUnitTest
 ./gradlew :zintro-widget:lintDebug
 ```
+
+Use JDK 17–22 for the Gradle Kotlin DSL; JDK 27 currently fails script
+compilation.

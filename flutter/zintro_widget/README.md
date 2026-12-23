@@ -13,6 +13,13 @@ final subscription = ZintroWidget.events.listen((event) {
   debugPrint('${event.type} ${event.publicId}');
 });
 
+// Typed catalog events: every event name (ready, open, messageReceived,
+// unreadChanged, pushTokenChanged, notificationOpened, ...) is also available
+// from the hostEvents stream or the named on() stream.
+final unreadSubscription = ZintroWidget.on('unreadChanged').listen((event) {
+  debugPrint('${event.payload['totalUnreadCount']}');
+});
+
 await ZintroWidget.open(
   const ZintroWidgetOptions(
     publicId: 'your-widget-id',
@@ -20,13 +27,49 @@ await ZintroWidget.open(
     prefill: {'email': 'visitor@example.com'},
     pagePath: '/support',
     chatLocale: 'es',
+    keepAliveWhenMinimized: true,
+    monitorIncoming: true,
   ),
 );
 
 await ZintroWidget.send(const ZintroWidgetCommand.open());
+final unread = await ZintroWidget.getUnread();
+await ZintroWidget.markRead(conversationId: 'conversation-id');
+await ZintroWidget.openConversation(conversationId: 'conversation-id');
+final state = await ZintroWidget.getState();
+
+final permission = await ZintroWidget.getPushPermission();
+await ZintroWidget.requestPushPermission();
+await ZintroWidget.registerPushToken(
+  provider: 'fcm',
+  platform: 'android',
+  token: fcmToken,
+);
+await ZintroWidget.unregisterPushToken(provider: 'fcm', token: fcmToken);
+await ZintroWidget.handleNotificationOpened(pushPayload);
 await ZintroWidget.close();
 await subscription.cancel();
+await unreadSubscription.cancel();
 ```
+
+`ZintroWidget.events` preserves the legacy four-event stream (`ready`,
+`minimize`, `maximize`, `configForbidden`). `ZintroWidget.hostEvents` exposes
+the full catalog (`ready`, `open`, `minimize`, `close`, `maximize`,
+`visibilityChanged`, `configLoaded`, `configChanged`, `configForbidden`,
+`messageReceived`, `unreadChanged`, `typingChanged`, `conversationUpdated`,
+`call`, `externalLink`, `sessionChanged`, `connectionStateChanged`, `error`,
+`pushPermissionChanged`, `pushTokenChanged`, `notificationOpened`) as
+`ZintroWidgetHostEvent(name, payload)`, and `ZintroWidget.on(name)` filters it.
+
+`keepAliveWhenMinimized` and `monitorIncoming` hide instead of destroying the
+native WebView on minimize so the realtime connection stays alive while the
+app is foreground; `close()` still releases it. Host apps own the native push
+delegate/service and notification display, pass the APNs/FCM token to
+`registerPushToken`, and call `handleNotificationOpened(payload)` from the
+notification tap handler. Registration requires an active widget session and
+signed visitor identity; tokens are encrypted at rest and never logged. See
+[`PROTOCOL.md`](../../PROTOCOL.md) for payload schemas, errors, and shared/BYO
+push credentials.
 
 `open` presents a native sheet on iOS and a full-screen dialog on Android.
 The widget UI is the shared web bundle, and the native WebView resizes with

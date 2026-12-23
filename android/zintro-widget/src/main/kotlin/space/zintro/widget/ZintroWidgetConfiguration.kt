@@ -8,7 +8,7 @@ import java.net.URI
  * The widget UI stays in the web bundle; this type only carries the values the
  * web page already reads from its URL and from host messages.
  */
-data class ZintroWidgetConfiguration(
+data class ZintroWidgetConfiguration @JvmOverloads constructor(
     val publicId: String,
     val widgetOrigin: String = DEFAULT_WIDGET_ORIGIN,
     val apiOrigin: String? = null,
@@ -20,6 +20,10 @@ data class ZintroWidgetConfiguration(
     val themeColorEnd: String? = null,
     val chatLocale: String? = null,
     val panelCorners: String = PANEL_CORNERS_ROUNDED,
+    /** Keep the WebView alive (hidden) while minimized so the realtime session stays connected. */
+    val keepAliveWhenMinimized: Boolean = false,
+    /** Keep monitoring incoming messages while minimized; implies keep-alive. */
+    val monitorIncoming: Boolean = false,
 ) {
     init {
         require(publicId.isNotBlank()) { "publicId must not be blank" }
@@ -30,6 +34,9 @@ data class ZintroWidgetConfiguration(
     }
 
     val normalizedPublicId: String get() = publicId.trim()
+
+    /** Effective keep-alive behavior: enabled by either opt-in flag. */
+    val effectiveKeepAlive: Boolean get() = keepAliveWhenMinimized || monitorIncoming
 
     /**
      * Always set: an explicit value, the production API, or the widget origin.

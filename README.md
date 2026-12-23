@@ -17,7 +17,12 @@ therefore own everything the web page cannot own by itself:
 - keyboard/IME inset handling (the composer always sits above the keypad),
 - presentation (sheet, full screen, minimize/maximize),
 - safe-area and rotation handling,
-- the host bridge (ready/open/prefill/minimize/maximize/config-forbidden),
+- the host bridge (legacy notices plus the versioned catalog events,
+  host commands and command results),
+- opt-in keep-alive while minimized (`keepAliveWhenMinimized` /
+  `monitorIncoming`),
+- unread snapshots, push permission prompts, push-token registration, and
+  notification-tap routing,
 - external-link and media-capture policy.
 
 The UI is loaded from the same `/widget/:publicId` page as the browser embed, so
@@ -52,11 +57,37 @@ WebView itself:
 
 ## Host bridge
 
-See [PROTOCOL.md](PROTOCOL.md). The page keeps its existing `postMessage`
-contract; the SDK injects a small document-start shim that forwards host-bound
-messages to native and delivers native commands back as a `MessageEvent` whose
-`source` is `window.parent` and whose `origin` is the `origin` query value the
-SDK supplied. The origin check is not weakened.
+See [PROTOCOL.md](PROTOCOL.md). The page keeps its legacy `postMessage` contract for the four original notices
+(`ready`, `minimize`, `maximize`, `config-forbidden`) and adds a versioned
+`zintro-widget-event` envelope for the full host event catalog
+(`ready`, `open`, `minimize`, `close`, `maximize`, `visibilityChanged`,
+`configLoaded`, `configChanged`, `configForbidden`, `messageReceived`,
+`unreadChanged`, `typingChanged`, `conversationUpdated`, `call`,
+`externalLink`, `sessionChanged`, `connectionStateChanged`, `error`,
+`pushPermissionChanged`, `pushTokenChanged`, `notificationOpened`). Host
+commands (`getUnread`, `markRead`, `openConversation`, `getState`,
+`requestPushPermission`, `getPushPermission`, `registerPushToken`,
+`unregisterPushToken`) travel in `zintro-widget-command` envelopes and return
+one `zintro-widget-command-result`.
+
+The SDK injects a small document-start shim that forwards allow-listed
+host-bound messages to native with payload bounds and sanitization, and
+delivers host commands back as a `MessageEvent` whose `source` is
+`window.parent` and whose `origin` is the `origin` query value the SDK
+supplied. The origin check is not weakened. Legacy `widgetEvent` listeners
+still receive only the original four events.
+
+`keepAliveWhenMinimized` (or `monitorIncoming`, which implies it) hides but
+retains the WebView while minimized so a foreground app keeps its realtime
+socket; explicit `close`/`destroy` still tears the WebView down. Hosts own the
+native push delegate (APNs/FCM): register tokens with
+`registerPushToken(provider:platform:token:environment:locale:device:)` after a
+widget session and signed visitor identity exist, request OS permission through
+the SDK, and pass notification tap payloads to
+`handleNotificationOpened(payload)` to open the conversation and emit
+`notificationOpened`. Background/closed-app awareness relies on push plus
+`getUnread()` reconciliation on foreground (message-ID deduplicated). See
+[PROTOCOL.md](PROTOCOL.md) for payloads, bounds, error shapes and credentials.
 
 One small web change is required and is already in `zintro-front/src/views/WidgetView.vue`:
 a native host is a top-level WKWebView/Android WebView, so `window.parent === window`.
@@ -75,6 +106,8 @@ covers this marker.
 | `siteOrigin`   | `https://localhost`                                                                                               | Sent as `origin`; the API allow-lists the native loopback origins. Capacitor iOS passes `capacitor://localhost`. |
 | `chatLocale`   | unset                                                                                                             | Optional BCP-47 chat language (e.g. `es`, `fr-CA`) sent as `chat_locale` for CIYL; the widget falls back to tenant defaults. |
 | `panelCorners` | `rounded`                                                                                                         | Top panel shape from widget settings: `rounded` matches the SDK sheet; `flat` presents edge-to-edge without rounded top corners. |
+| `keepAliveWhenMinimized` | `false`                                                                                                  | Hide the WebView on minimize without destroying it, preserving the realtime connection while the app is foreground. |
+| `monitorIncoming` | `false`                                                                                                         | Implies `keepAliveWhenMinimized` so incoming replies keep updating the hidden widget. |
 
 ## Zoom, prefill and close behavior
 
@@ -87,10 +120,11 @@ covers this marker.
   Android and Capacitor-web hosts always send the supplied `prefill` values on
   `ready`, so hidden identity fields are stored and submitted with the
   conversation instead of being discarded.
-- The shared shim exposes `window.__zintroNativeEmit(data)` (allow-listed to
-  the four widget-to-host events) so host notices — including close/minimize —
-  go straight to native without relying on a same-window `postMessage`; it
-  keeps the self-post listener for backward compatibility.
+- The shared shim exposes `window.__zintroNativeEmit(data)` so allow-listed
+  host notices — including close/minimize — go straight to native without
+  relying on a self-posted `MessageEvent`; it still accepts self-posted
+  messages for backward compatibility and enforces the same allow-lists and
+  size bounds for catalog events.
 
 ## Microphone quality
 

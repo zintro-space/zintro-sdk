@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Outline
 import android.net.Uri
+import android.os.Build
 import android.os.Looper
 import android.util.AttributeSet
 import android.view.View
@@ -22,6 +23,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
@@ -31,6 +33,7 @@ import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONObject
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 
@@ -79,7 +82,13 @@ class ZintroWidgetView @JvmOverloads constructor(
     private var configuration: ZintroWidgetConfiguration? = null
     private var panelCorners = ZintroWidgetConfiguration.PANEL_CORNERS_ROUNDED
     private var isReady = false
-    private val pendingCommands = mutableListOf<ZintroWidgetCommand>()
+    private sealed class QueuedCommand {
+        data class Legacy(val command: ZintroWidgetCommand) : QueuedCommand()
+        data class Host(val command: ZintroWidgetCommand.HostCommand) : QueuedCommand()
+    }
+    private val pendingCommands = mutableListOf<QueuedCommand>()
+    private val pendingHostCommands = mutableMapOf<String, ZintroWidgetCommandCallback>()
+    private var pendingPushPermissionCallback: ((String) -> Unit)? = null
     private var fallbackScript: String? = null
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingAudioPermissionRequest: PermissionRequest? = null
@@ -179,7 +188,7 @@ class ZintroWidgetView @JvmOverloads constructor(
         lastSafeBottom = safeBottom
         lastKeyboardOpen = keyboardOpen
         if (changed && isReady) {
-            evaluate(ZintroWidgetCommand.SafeArea(safeTop, safeBottom, keyboardOpen))
+            evaluateQueued(QueuedCommand.Legacy(ZintroWidgetCommand.SafeArea(safeTop, safeBottom, keyboardOpen)))
         }
     }
 
@@ -276,6 +285,19 @@ class ZintroWidgetView @JvmOverloads constructor(
         if (root.optString("kind") != "widget") return
         val data = root.optJSONObject("data") ?: return
         val type = data.optString("type")
+        if (type == ZintroWidgetEvent.COMMAND_RESULT_TYPE) {
+            val response = ZintroWidgetCommandResponse.from(data) ?: return
+            post { deliverCommandResponse(response) }
+            return
+        }
+        if (type == ZintroWidgetEvent.ENVELOPE_TYPE) {
+            val event = ZintroWidgetEvent.fromEnvelope(
+                data.optString("event"),
+                data.optJSONObject("payload"),
+            ) ?: return
+            post { deliver(event) }
+            return
+        }
         val publicId = data.optString("publicId").takeIf { it.isNotBlank() }
         val event = ZintroWidgetEvent.from(type, publicId) ?: return
         post { deliver(event) }
@@ -285,38 +307,317 @@ class ZintroWidgetView @JvmOverloads constructor(
         if (destroyed) return
         if (event == ZintroWidgetEvent.Ready) {
             isReady = true
-            evaluate(ZintroWidgetCommand.SafeArea(safeTop, safeBottom, keyboardOpen))
+            evaluateQueued(QueuedCommand.Legacy(ZintroWidgetCommand.SafeArea(safeTop, safeBottom, keyboardOpen)))
             val queued = pendingCommands.toList()
             pendingCommands.clear()
-            queued.forEach(::evaluate)
+            queued.forEach(::evaluateQueued)
             if (autoHandshake) sendHandshake()
         }
         onEvent?.invoke(event)
     }
 
+    private fun deliverCommandResponse(response: ZintroWidgetCommandResponse) {
+        val callback = pendingHostCommands.remove(response.id) ?: return
+        if (response.ok) {
+            callback(response.result, null)
+        } else {
+            callback(
+                null,
+                response.error ?: ZintroWidgetCommandError(
+                    code = "widget_error",
+                    message = "Widget command failed",
+                ),
+            )
+        }
+    }
+
     private fun sendHandshake() {
         val configuration = configuration ?: return
-        handshakePrefillCommand(configuration)?.let(::evaluate)
-        evaluate(ZintroWidgetCommand.Open)
+        handshakePrefillCommand(configuration)?.let {
+            evaluateQueued(QueuedCommand.Legacy(it))
+        }
+        evaluateQueued(QueuedCommand.Legacy(ZintroWidgetCommand.Open))
     }
 
     /** Queues commands until the widget reports ready, so callers cannot race it. */
     fun send(command: ZintroWidgetCommand) {
         if (destroyed) return
+        val queued = QueuedCommand.Legacy(command)
         if (!isReady) {
-            pendingCommands += command
+            pendingCommands += queued
             return
         }
-        evaluate(command)
+        evaluateQueued(queued)
     }
 
-    private fun evaluate(command: ZintroWidgetCommand) {
+    private fun evaluateQueued(queued: QueuedCommand) {
         // WebView calls must run on the UI thread; hosts may send from any.
         if (Looper.myLooper() != Looper.getMainLooper()) {
-            post { evaluate(command) }
+            post { evaluateQueued(queued) }
             return
         }
-        webView.evaluateJavascript(command.toJavaScript(), null)
+        when (queued) {
+            is QueuedCommand.Legacy -> webView.evaluateJavascript(queued.command.toJavaScript(), null)
+            is QueuedCommand.Host -> webView.evaluateJavascript(queued.command.toJavaScript(), null)
+        }
+    }
+
+    private fun sendHostCommand(
+        commandName: String,
+        args: JSONObject = JSONObject(),
+        callback: ZintroWidgetCommandCallback?,
+    ): String {
+        val id = UUID.randomUUID().toString()
+        val host = ZintroWidgetCommand.HostCommand(id, commandName, args)
+        if (destroyed) {
+            callback?.invoke(
+                null,
+                ZintroWidgetCommandError("destroyed", "Widget is not available", false, "command"),
+            )
+            return id
+        }
+        if (callback != null) {
+            pendingHostCommands[id] = callback
+        }
+        val queued = QueuedCommand.Host(host)
+        if (!isReady) {
+            pendingCommands += queued
+        } else {
+            evaluateQueued(queued)
+        }
+        return id
+    }
+
+    /** Authoritative widget-wide and per-conversation unread snapshot. */
+    fun getUnread(
+        publicId: String? = null,
+        callback: ZintroWidgetCommandCallback,
+    ): String {
+        val args = JSONObject()
+        publicId?.trim()?.takeIf { it.isNotEmpty() }?.take(200)?.let { args.put("publicId", it) }
+        return sendHostCommand("getUnread", args, callback)
+    }
+
+    /** Clears unread for one conversation, or all when omitted. */
+    fun markRead(
+        conversationId: String? = null,
+        callback: ZintroWidgetCommandCallback,
+    ): String {
+        val args = JSONObject()
+        conversationId?.trim()?.takeIf { it.isNotEmpty() }?.take(120)?.let {
+            args.put("conversationId", it)
+        }
+        return sendHostCommand("markRead", args, callback)
+    }
+
+    /** Opens an exact conversation, optionally focusing a message. */
+    fun openConversation(
+        publicId: String? = null,
+        conversationId: String,
+        messageId: String? = null,
+        notificationOpened: Boolean = false,
+        callback: ZintroWidgetCommandCallback,
+    ): String {
+        val normalizedConversation = conversationId.trim().take(120)
+        if (normalizedConversation.isEmpty()) {
+            callback(
+                null,
+                ZintroWidgetCommandError("invalid_arguments", "conversationId is required", false, "navigation"),
+            )
+            return ""
+        }
+        val args = JSONObject().put("conversationId", normalizedConversation)
+        publicId?.trim()?.takeIf { it.isNotEmpty() }?.take(200)?.let { args.put("publicId", it) }
+        messageId?.trim()?.takeIf { it.isNotEmpty() }?.take(120)?.let { args.put("messageId", it) }
+        if (notificationOpened) args.put("notificationOpened", true)
+        return sendHostCommand("openConversation", args, callback)
+    }
+
+    /** Current widget state snapshot. */
+    fun getState(callback: ZintroWidgetCommandCallback): String =
+        sendHostCommand("getState", JSONObject(), callback)
+
+    /** Registers an APNs/FCM token; the widget page attaches signed identity. */
+    fun registerPushToken(
+        provider: String,
+        platform: String,
+        token: String,
+        environment: String? = null,
+        locale: String? = null,
+        device: JSONObject? = null,
+        callback: ZintroWidgetCommandCallback,
+    ): String {
+        val normalizedProvider = provider.trim().lowercase()
+        val normalizedPlatform = platform.trim().lowercase()
+        val normalizedToken = token.trim().take(4096)
+        if (normalizedProvider != "apns" && normalizedProvider != "fcm") {
+            callback(
+                null,
+                ZintroWidgetCommandError("invalid_provider", "provider must be apns or fcm", false, "push"),
+            )
+            return ""
+        }
+        if (normalizedPlatform != "ios" && normalizedPlatform != "android") {
+            callback(
+                null,
+                ZintroWidgetCommandError("invalid_platform", "platform must be ios or android", false, "push"),
+            )
+            return ""
+        }
+        if (normalizedToken.isEmpty()) {
+            callback(
+                null,
+                ZintroWidgetCommandError("invalid_token", "push token is required", false, "push"),
+            )
+            return ""
+        }
+        val args = JSONObject()
+            .put("provider", normalizedProvider)
+            .put("platform", normalizedPlatform)
+            .put("token", normalizedToken)
+        environment?.trim()?.takeIf { it.isNotEmpty() }?.take(16)?.let { args.put("environment", it) }
+        locale?.trim()?.takeIf { it.isNotEmpty() }?.take(35)?.let { args.put("locale", it) }
+        if (device != null) args.put("device", device)
+        return sendHostCommand("registerPushToken", args, callback)
+    }
+
+    fun unregisterPushToken(
+        provider: String,
+        token: String,
+        platform: String? = null,
+        callback: ZintroWidgetCommandCallback,
+    ): String {
+        val normalizedProvider = provider.trim().lowercase()
+        val normalizedToken = token.trim().take(4096)
+        if (normalizedProvider != "apns" && normalizedProvider != "fcm") {
+            callback(
+                null,
+                ZintroWidgetCommandError("invalid_provider", "provider must be apns or fcm", false, "push"),
+            )
+            return ""
+        }
+        if (normalizedToken.isEmpty()) {
+            callback(
+                null,
+                ZintroWidgetCommandError("invalid_token", "push token is required", false, "push"),
+            )
+            return ""
+        }
+        val args = JSONObject()
+            .put("provider", normalizedProvider)
+            .put("token", normalizedToken)
+        platform?.trim()?.takeIf { it.isNotEmpty() }?.take(16)?.lowercase()?.let {
+            args.put("platform", it)
+        }
+        return sendHostCommand("unregisterPushToken", args, callback)
+    }
+
+    /** Handles a notification tap and opens the exact conversation/message. */
+    fun handleNotificationOpened(
+        payload: JSONObject,
+        callback: ZintroWidgetCommandCallback,
+    ): String {
+        val data = notificationPayloadData(payload)
+        val publicId = firstString(data, "publicId", "public_id")
+        val conversationId = firstString(data, "conversationId", "conversation_id")
+        val messageId = firstString(data, "messageId", "message_id")
+        if (conversationId.isNullOrBlank()) {
+            callback(
+                null,
+                ZintroWidgetCommandError("invalid_arguments", "conversationId is required", false, "navigation"),
+            )
+            return ""
+        }
+        return openConversation(
+            publicId = publicId,
+            conversationId = conversationId,
+            messageId = messageId,
+            notificationOpened = true,
+            callback = callback,
+        )
+    }
+
+    private fun notificationPayloadData(payload: JSONObject): JSONObject {
+        val result = JSONObject()
+        payload.keys().forEach { key -> result.put(key, payload.opt(key)) }
+        for (containerKey in listOf("data", "payload")) {
+            val nested = payload.optJSONObject(containerKey)
+            if (nested != null) {
+                nested.keys().forEach { key ->
+                    if (!result.has(key)) result.put(key, nested.opt(key))
+                }
+            } else if (containerKey == "payload") {
+                val raw = payload.optString(containerKey)
+                if (raw.startsWith("{")) {
+                    runCatching { JSONObject(raw) }.getOrNull()?.let { parsed ->
+                        parsed.keys().forEach { key ->
+                            if (!result.has(key)) result.put(key, parsed.opt(key))
+                        }
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    private fun firstString(data: JSONObject, vararg keys: String): String? {
+        for (key in keys) {
+            val value = data.opt(key)
+            if (value is String && value.isNotBlank()) return value
+        }
+        return null
+    }
+
+    /** OS push notification permission status: granted|denied|prompt|unsupported. */
+    fun getPushPermission(): String = pushPermissionStatus(context)
+
+    /** Requests OS push permission and reports the resulting status string. */
+    fun requestPushPermission(callback: (String) -> Unit) {
+        val status = getPushPermission()
+        if (status == "granted" || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            deliverPushPermission(status, callback)
+            return
+        }
+        val activity = context.findActivity()
+        if (activity == null) {
+            deliverPushPermission(status, callback)
+            return
+        }
+        pendingPushPermissionCallback?.invoke(getPushPermission())
+        pendingPushPermissionCallback = callback
+        ActivityCompat.requestPermissions(
+            activity,
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+            PUSH_PERMISSION_REQUEST,
+        )
+    }
+
+    /** Convenience overload returning the current status while requesting permission. */
+    fun requestPushPermission(): String {
+        val status = getPushPermission()
+        requestPushPermission { }
+        return status
+    }
+
+    private fun deliverPushPermission(status: String, callback: ((String) -> Unit)?) {
+        val finish = {
+            callback?.invoke(status)
+            deliver(ZintroWidgetEvent.PushPermissionChanged(status))
+        }
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            post { finish() }
+        } else {
+            finish()
+        }
+    }
+
+    /** Shows a retained hidden WebView again after a keep-alive minimize. */
+    fun restore() {
+        visibility = View.VISIBLE
+        if (isReady) {
+            evaluateQueued(QueuedCommand.Legacy(ZintroWidgetCommand.Open))
+        }
+        requestApplyInsets()
     }
 
     /**
@@ -346,6 +647,32 @@ class ZintroWidgetView @JvmOverloads constructor(
         permissions: Array<out String>,
         grantResults: IntArray,
     ): Boolean {
+        if (requestCode == PUSH_PERMISSION_REQUEST) {
+            val callback = pendingPushPermissionCallback
+            pendingPushPermissionCallback = null
+            val status = if (grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            ) {
+                "granted"
+            } else {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val activity = context.findActivity()
+                    if (activity != null && ActivityCompat.shouldShowRequestPermissionRationale(
+                            activity,
+                            Manifest.permission.POST_NOTIFICATIONS,
+                        )
+                    ) {
+                        "prompt"
+                    } else {
+                        "denied"
+                    }
+                } else {
+                    getPushPermission()
+                }
+            }
+            deliverPushPermission(status, callback)
+            return true
+        }
         if (requestCode != RECORD_AUDIO_REQUEST) return false
         val pending = pendingAudioPermissionRequest ?: return true
         pendingAudioPermissionRequest = null
@@ -366,6 +693,20 @@ class ZintroWidgetView @JvmOverloads constructor(
         destroyed = true
         widgetAudio.restore()
         pendingCommands.clear()
+        val pendingCallbacks = pendingHostCommands.toMap()
+        pendingHostCommands.clear()
+        pendingCallbacks.values.forEach { callback ->
+            callback(
+                null,
+                ZintroWidgetCommandError(
+                    "destroyed",
+                    "Widget was closed before the command completed",
+                    false,
+                    "command",
+                ),
+            )
+        }
+        pendingPushPermissionCallback = null
         pendingFileCallback?.onReceiveValue(null)
         pendingFileCallback = null
         pendingAudioPermissionRequest?.deny()
@@ -478,6 +819,31 @@ class ZintroWidgetView @JvmOverloads constructor(
     companion object {
         const val FILE_CHOOSER_REQUEST = 4_842
         const val RECORD_AUDIO_REQUEST = 4_843
+        const val PUSH_PERMISSION_REQUEST = 4_844
+
+        @JvmStatic
+        fun pushPermissionStatus(context: Context): String {
+            if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+                return "denied"
+            }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                return "granted"
+            }
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) return "granted"
+            val activity = context.findActivity()
+            if (activity != null && ActivityCompat.shouldShowRequestPermissionRationale(
+                    activity,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                )
+            ) {
+                return "prompt"
+            }
+            return "prompt"
+        }
     }
 }
 

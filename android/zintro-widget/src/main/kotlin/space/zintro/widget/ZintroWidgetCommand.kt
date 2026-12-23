@@ -2,6 +2,66 @@ package space.zintro.widget
 
 import org.json.JSONObject
 
+/** Structured host command error returned by the widget page. */
+data class ZintroWidgetCommandError(
+    val code: String,
+    val message: String,
+    val retryable: Boolean = false,
+    val scope: String = "widget",
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("code", code.take(80))
+        .put("message", message.take(500))
+        .put("retryable", retryable)
+        .put("scope", scope.take(60))
+
+    companion object {
+        fun fromJson(data: JSONObject?): ZintroWidgetCommandError = ZintroWidgetCommandError(
+            code = data?.optString("code")?.takeIf { it.isNotBlank() }?.take(80) ?: "widget_error",
+            message = data?.optString("message")?.takeIf { it.isNotBlank() }?.take(500)
+                ?: "Widget command failed",
+            retryable = data?.optBoolean("retryable", false) == true,
+            scope = data?.optString("scope")?.takeIf { it.isNotBlank() }?.take(60) ?: "widget",
+        )
+    }
+}
+
+typealias ZintroWidgetCommandCallback = (result: JSONObject?, error: ZintroWidgetCommandError?) -> Unit
+
+/** Parsed `zintro-widget-command-result` message. */
+data class ZintroWidgetCommandResponse(
+    val id: String,
+    val ok: Boolean,
+    val result: JSONObject?,
+    val error: ZintroWidgetCommandError?,
+) {
+    companion object {
+        fun from(data: JSONObject): ZintroWidgetCommandResponse? {
+            if (data.optString("type") != ZintroWidgetEvent.COMMAND_RESULT_TYPE) return null
+            val id = data.optString("id")
+            if (id.isEmpty() || id.length > MAXIMUM_ID_LENGTH) return null
+            if (!data.has("ok") || data.isNull("ok")) return null
+            val ok = data.opt("ok") as? Boolean ?: return null
+            if (ok) {
+                return ZintroWidgetCommandResponse(
+                    id = id,
+                    ok = true,
+                    result = data.optJSONObject("result"),
+                    error = null,
+                )
+            }
+            return ZintroWidgetCommandResponse(
+                id = id,
+                ok = false,
+                result = null,
+                error = ZintroWidgetCommandError.fromJson(data.optJSONObject("error")),
+            )
+        }
+
+        private const val MAXIMUM_ID_LENGTH = 120
+    }
+}
+
 /** Commands the native host sends into the widget page. */
 sealed class ZintroWidgetCommand {
     data object Open : ZintroWidgetCommand()
@@ -17,6 +77,13 @@ sealed class ZintroWidgetCommand {
         val top: Int = 0,
         val bottom: Int = 0,
         val keyboardOpen: Boolean = false,
+    ) : ZintroWidgetCommand()
+
+    /** Host catalog command envelope: `{type:'zintro-widget-command',id,command,args}`. */
+    data class HostCommand(
+        val id: String,
+        val command: String,
+        val args: JSONObject = JSONObject(),
     ) : ZintroWidgetCommand()
 
     fun toJson(): String = when (this) {
@@ -35,6 +102,12 @@ sealed class ZintroWidgetCommand {
             .put("safeTop", top.coerceIn(0, 500))
             .put("safeBottom", bottom.coerceIn(0, 500))
             .put("keyboardOpen", keyboardOpen)
+            .toString()
+        is HostCommand -> JSONObject()
+            .put("type", "zintro-widget-command")
+            .put("id", id.take(120))
+            .put("command", command)
+            .put("args", args)
             .toString()
     }
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Added the full host event catalog as `ZintroWidgetHostEvent` on
+  `ZintroWidget.hostEvents` and named `ZintroWidget.on(eventName)` streams,
+  keeping the legacy four-event `ZintroWidget.events` stream unchanged.
+- Added unread/state and push command methods: `getUnread`, `markRead`,
+  `openConversation`, `getState`, `requestPushPermission`,
+  `getPushPermission`, `registerPushToken`, `unregisterPushToken`, and
+  `handleNotificationOpened`.
+- Added `keepAliveWhenMinimized` and `monitorIncoming` options to
+  `ZintroWidgetOptions` (keep-alive hides instead of destroying the native
+  WebView while minimized).
+
 ## 1.0.8
 
 - Preserved supplied `prefill` values when `hidePrefill` is true so hidden

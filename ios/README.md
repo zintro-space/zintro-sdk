@@ -43,6 +43,7 @@ let controller = ZintroWidgetPresenter.present(
     case .minimize: break
     case .maximize: break
     case .configForbidden(let publicId): break
+    default: break // open, close, unreadChanged, messageReceived, pushTokenChanged, ...
     }
 }
 ```
@@ -55,6 +56,69 @@ controller.onEvent = { event in /* ... */ }
 present(controller, animated: true)
 ```
 
+## Events, commands and unread state
+
+`onEvent` receives the original four cases (`ready`, `minimize`, `maximize`,
+`configForbidden`) plus every catalog event decoded into typed payloads:
+`open`, `close`, `visibilityChanged`, `configLoaded`, `configChanged`,
+`messageReceived`, `unreadChanged`, `typingChanged`, `conversationUpdated`,
+`call`, `externalLink`, `sessionChanged`, `connectionStateChanged`, `error`,
+`pushPermissionChanged`, `pushTokenChanged`, and `notificationOpened`.
+Payloads are bounded and sanitized across the bridge.
+
+```swift
+controller.getUnread { snapshot, error in
+    // snapshot: totalUnreadCount, conversations, updatedAt
+}
+controller.markRead(conversationId: "conversation-id") { snapshot, error in }
+controller.openConversation(conversationId: "conversation-id", messageId: nil) { result, error in }
+controller.getState { state, error in
+    // state: open, minimized, visible, panelVisible, documentVisible,
+    //        appForeground, maximized, activePanel, conversationId, unreadCount
+}
+```
+
+Commands sent before `ready` queue across page reloads; pending commands fail
+when the controller is destroyed. Errors carry `code`, `message`, `retryable`,
+and `scope`. Hosts can also send raw envelopes with
+`ZintroWidgetHostCommand`/`ZintroWidgetCommandResponse`.
+
+## Keep-alive and push notifications
+
+Set `keepAliveWhenMinimized: true` or `monitorIncoming: true` on
+`ZintroWidgetConfiguration` to hide instead of destroying the WebView while
+minimized, keeping the realtime socket alive while the app is in the foreground.
+`close()`/`destroy()` still release the WebView. Background/closed-app
+awareness relies on APNs/FCM push plus `getUnread()` reconciliation when the
+app returns.
+
+The host app owns the APNs delegate and notification presentation. The SDK
+provides the rest:
+
+```swift
+controller.requestPushPermission { status, error in }
+controller.getPushPermission { status, error in }
+controller.registerPushToken(
+    provider: "apns",
+    platform: "ios",
+    token: deviceTokenHex,
+    environment: "production",
+    completion: { device, error in }
+)
+controller.unregisterPushToken(provider: "apns", token: deviceTokenHex) { result, error in }
+
+// In your UNUserNotificationCenterDelegate when a notification is tapped:
+controller.handleNotificationOpened(payload: response.notification.request.content.userInfo)
+```
+
+Token registration requires an active widget session plus signed visitor
+identity (the widget page attaches the identity and signature when forwarding
+to the API). Tokens are encrypted at rest and never logged. The host's push
+payload includes `publicId`, `conversationId`, `messageId`, unread counts and a
+deep link; `handleNotificationOpened` opens that exact conversation/message and
+emits `notificationOpened`. See [`PROTOCOL.md`](../PROTOCOL.md) for the full
+contract and tenant push credential settings.
+
 ## What the SDK handles
 
 - WKWebView lifecycle and the widget page URL.
@@ -63,9 +127,12 @@ present(controller, animated: true)
   stays visible. `contentInsetAdjustmentBehavior` stays `.never`.
 - Sheet presentation with the panel's 26pt corner radius, medium/large detents,
   and minimize/maximize messages.
-- Host bridge (ready/open/prefill/minimize/maximize/config-forbidden) with
-  direct native emit and self-post fallback; `hidePrefill` hides supplied
-  fields without dropping their prefill values.
+- Host bridge: legacy four notices plus versioned catalog events, allow-lists
+  and payload bounds; direct native emit and self-post fallback; `hidePrefill`
+  hides supplied fields without dropping their prefill values.
+- Unread snapshot/read commands, keep-alive (`keepAliveWhenMinimized` /
+  `monitorIncoming`), push permission/token commands, and notification-tap
+  routing (`handleNotificationOpened`).
 - Zoom locked to 1x (`pageZoom`, scroll-view magnification, pinch and
   double-tap gestures disabled).
 - External links open in the system browser; widget/API hosts stay in the
@@ -97,7 +164,7 @@ app; production uses HTTPS.
 ## Verify
 
 ```sh
-swift test                                          # core, runs on macOS
-xcodebuild test -scheme ZintroSDK-Package \
-  -destination 'platform=iOS Simulator,name=iPhone 16 Pro'  # core + kit tests
+swift test                                          # core tests, run on macOS
+xcodebuild test -scheme ZintroWidgetKit-Package \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro'  # core + kit tests
 ```

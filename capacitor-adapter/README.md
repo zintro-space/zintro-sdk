@@ -13,6 +13,14 @@ const listener = await ZintroWidget.addListener('widgetEvent', (event) => {
   console.log(event.type, event.publicId)
 })
 
+// Catalog listeners receive typed payloads; every event is also available by name.
+const unreadListener = await ZintroWidget.addListener('unreadChanged', (payload) => {
+  console.log(payload.totalUnreadCount, payload.conversations)
+})
+const messageListener = await ZintroWidget.addListener('messageReceived', (payload) => {
+  console.log(payload.conversationId, payload.messageId, payload.preview)
+})
+
 await ZintroWidget.open({
   publicId: 'your-widget-id',
   siteOrigin: 'capacitor://localhost',
@@ -20,12 +28,54 @@ await ZintroWidget.open({
   prefill: { email: 'visitor@example.com' },
   pagePath: '/support',
   chatLocale: 'es',
+  keepAliveWhenMinimized: true,
+  monitorIncoming: true,
 })
 
 await ZintroWidget.send({ type: 'open' })
+const unread = await ZintroWidget.getUnread()
+await ZintroWidget.markRead({ conversationId: unread.conversations[0]?.conversationId })
+await ZintroWidget.openConversation({ conversationId: 'conversation-id' })
+const state = await ZintroWidget.getState()
+
+const permission = await ZintroWidget.getPushPermission()
+await ZintroWidget.requestPushPermission()
+await ZintroWidget.registerPushToken({
+  provider: 'apns',        // or 'fcm' on Android
+  platform: 'ios',
+  token: apnsToken,
+  environment: 'production',
+})
+await ZintroWidget.unregisterPushToken({ provider: 'apns', token: apnsToken })
+await ZintroWidget.handleNotificationOpened(pushPayload)
 await ZintroWidget.close()
 await listener.remove()
+await unreadListener.remove()
+await messageListener.remove()
 ```
+
+`widgetEvent` remains the legacy four-event listener (`ready`, `minimize`,
+`maximize`, `configForbidden`). Named listeners cover the full catalog:
+`ready`, `open`, `minimize`, `close`, `maximize`, `visibilityChanged`,
+`configLoaded`, `configChanged`, `configForbidden`, `messageReceived`,
+`unreadChanged`, `typingChanged`, `conversationUpdated`, `call`,
+`externalLink`, `sessionChanged`, `connectionStateChanged`, `error`,
+`pushPermissionChanged`, `pushTokenChanged`, `notificationOpened`.
+
+Commands (`getUnread`, `markRead`, `openConversation`, `getState`,
+`requestPushPermission`, `getPushPermission`, `registerPushToken`,
+`unregisterPushToken`) queue until the widget is ready and reject with a typed
+command error (`code`, `message`, `retryable`, `scope`). Keep-alive options
+(`keepAliveWhenMinimized` / `monitorIncoming`) keep the native WebView hidden
+instead of destroyed while minimized; `close()` still releases it.
+
+Push tokens come from the native push plugin (APNs on iOS, FCM on Android):
+the host owns the notification delegate/service and calls
+`handleNotificationOpened(payload)` when a notification is tapped to open the
+exact conversation/message. Registration requires an active widget session and
+signed visitor identity; tokens are encrypted at rest and never logged. See
+[`PROTOCOL.md`](../PROTOCOL.md) for payloads, bounds, errors, and tenant shared
+vs BYO push credentials.
 
 `open` presents a native sheet on iOS and a full-screen dialog on Android,
 both hosting the same web widget as the browser embed. The native WebView

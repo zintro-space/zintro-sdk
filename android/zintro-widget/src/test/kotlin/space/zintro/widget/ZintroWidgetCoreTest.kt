@@ -1,9 +1,11 @@
 package space.zintro.widget
 
 import android.media.AudioManager
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -229,6 +231,225 @@ class ZintroWidgetEventTest {
         assertNull(ZintroWidgetEvent.from("zintro-widget-prefill"))
         assertNull(ZintroWidgetEvent.from(""))
     }
+
+    @Test
+    fun `covers the full catalog event names`() {
+        assertEquals(
+            listOf(
+                "ready",
+                "open",
+                "minimize",
+                "close",
+                "maximize",
+                "visibilityChanged",
+                "configLoaded",
+                "configChanged",
+                "configForbidden",
+                "messageReceived",
+                "unreadChanged",
+                "typingChanged",
+                "conversationUpdated",
+                "call",
+                "externalLink",
+                "sessionChanged",
+                "connectionStateChanged",
+                "error",
+                "pushPermissionChanged",
+                "pushTokenChanged",
+                "notificationOpened",
+            ),
+            ZintroWidgetEvent.EVENT_NAMES,
+        )
+        for (name in ZintroWidgetEvent.EVENT_NAMES) {
+            val event = ZintroWidgetEvent.fromEnvelope(name)
+            assertEquals("failed to parse $name", name, event?.eventName)
+        }
+        assertNull(ZintroWidgetEvent.fromEnvelope("unknown"))
+        assertNull(ZintroWidgetEvent.from(ZintroWidgetEvent.ENVELOPE_TYPE, "unknown", JSONObject()))
+        assertNull(ZintroWidgetEvent.from("wrong", "ready", JSONObject()))
+    }
+
+    @Test
+    fun `parses typed catalog payloads within bounds`() {
+        val unread = JSONObject()
+            .put("totalUnreadCount", -3)
+            .put("reason", "r".repeat(100))
+            .put("conversationId", "c1")
+            .put(
+                "conversations",
+                JSONArray()
+                    .put(
+                        JSONObject()
+                            .put("conversationId", "c1")
+                            .put("unreadCount", 2)
+                            .put("latestMessageId", "m1")
+                            .put("latestMessageAt", "now"),
+                    )
+                    .put(JSONObject().put("conversationId", "c2").put("unreadCount", -2)),
+            )
+        val event = ZintroWidgetEvent.fromEnvelope("unreadChanged", unread)
+            as ZintroWidgetEvent.UnreadChanged
+        assertEquals(0, event.totalUnreadCount)
+        assertEquals(60, event.reason?.length)
+        assertEquals(2, event.conversations.size)
+        assertEquals(2, event.conversations[0].unreadCount)
+        assertEquals(0, event.conversations[1].unreadCount)
+        val unreadPayload = event.payloadMap()
+        assertEquals(0, unreadPayload["totalUnreadCount"])
+        assertEquals("r".repeat(60), unreadPayload["reason"])
+        assertTrue(unreadPayload.containsKey("conversationId"))
+
+        val message = ZintroWidgetEvent.fromEnvelope(
+            "messageReceived",
+            JSONObject()
+                .put("publicId", "w")
+                .put("conversationId", "c1")
+                .put("messageId", "m1")
+                .put("senderType", "agent")
+                .put("unreadCount", -1)
+                .put("totalUnreadCount", 4)
+                .put("preview", "p".repeat(4100))
+                .put("previewIncluded", true),
+        ) as ZintroWidgetEvent.MessageReceived
+        assertEquals(0, message.unreadCount)
+        assertEquals(4, message.totalUnreadCount)
+        assertEquals(4000, message.preview?.length)
+        assertTrue(message.previewIncluded)
+        assertEquals(true, message.payloadMap()["previewIncluded"])
+
+        val locales = JSONArray()
+        for (index in 0 until 55) locales.put("l$index" + "x".repeat(40))
+        val loaded = ZintroWidgetEvent.fromEnvelope(
+            "configLoaded",
+            JSONObject()
+                .put("publicId", "w")
+                .put("enabledLocales", locales)
+                .put("unreadTotal", -9)
+                .put("description", "d".repeat(4100)),
+        ) as ZintroWidgetEvent.ConfigLoaded
+        assertEquals(50, loaded.enabledLocales.size)
+        assertEquals(35, loaded.enabledLocales.first().length)
+        assertEquals(0, loaded.unreadTotal)
+        assertEquals(4000, loaded.description?.length)
+    }
+
+    @Test
+    fun `parses remaining catalog events and bridge payloads`() {
+        val visibility = ZintroWidgetEvent.fromEnvelope(
+            "visibilityChanged",
+            JSONObject()
+                .put("visible", true)
+                .put("panelVisible", true)
+                .put("minimized", false)
+                .put("documentVisible", true)
+                .put("appForeground", false),
+        ) as ZintroWidgetEvent.VisibilityChanged
+        assertTrue(visibility.visible)
+        assertTrue(visibility.panelVisible)
+        assertFalse(visibility.minimized)
+        assertEquals(true, visibility.payloadMap()["documentVisible"])
+
+        val close = ZintroWidgetEvent.fromEnvelope(
+            "close",
+            JSONObject().put("reason", "cta"),
+        ) as ZintroWidgetEvent.Close
+        assertEquals("cta", close.reason)
+
+        val typing = ZintroWidgetEvent.fromBridge(
+            JSONObject()
+                .put("type", ZintroWidgetEvent.ENVELOPE_TYPE)
+                .put("event", "typingChanged")
+                .put("payload", JSONObject().put("typing", true).put("conversationId", "c1")),
+        ) as ZintroWidgetEvent.TypingChanged
+        assertTrue(typing.typing)
+        assertEquals("c1", typing.conversationId)
+
+        assertEquals(
+            ZintroWidgetEvent.Ready,
+            ZintroWidgetEvent.fromBridge(JSONObject().put("type", ZintroWidgetEvent.READY_TYPE)),
+        )
+        assertNull(ZintroWidgetEvent.fromBridge(JSONObject().put("type", "unknown")))
+
+        val call = ZintroWidgetEvent.fromEnvelope(
+            "call",
+            JSONObject()
+                .put("callId", "call-1")
+                .put("direction", "inbound")
+                .put("phase", "incoming")
+                .put("previousPhase", "ringing")
+                .put("status", "active"),
+        ) as ZintroWidgetEvent.Call
+        assertEquals("call-1", call.callId)
+        assertEquals("incoming", call.phase)
+
+        val error = ZintroWidgetEvent.fromEnvelope(
+            "error",
+            JSONObject()
+                .put("code", "network")
+                .put("message", "offline")
+                .put("scope", "message")
+                .put("retryable", true),
+        ) as ZintroWidgetEvent.Error
+        assertEquals("network", error.code)
+        assertTrue(error.retryable)
+
+        val permission = ZintroWidgetEvent.fromEnvelope("pushPermissionChanged")
+            as ZintroWidgetEvent.PushPermissionChanged
+        assertEquals("unsupported", permission.status)
+
+        val token = ZintroWidgetEvent.fromEnvelope(
+            "pushTokenChanged",
+            JSONObject()
+                .put("provider", "apns")
+                .put("platform", "ios")
+                .put("registered", true)
+                .put("environment", "sandbox"),
+        ) as ZintroWidgetEvent.PushTokenChanged
+        assertEquals("apns", token.provider)
+        assertTrue(token.registered)
+        assertEquals("sandbox", token.environment)
+
+        val opened = ZintroWidgetEvent.fromEnvelope(
+            "notificationOpened",
+            JSONObject()
+                .put("publicId", "w")
+                .put("conversationId", "c1")
+                .put("messageId", "m1"),
+        ) as ZintroWidgetEvent.NotificationOpened
+        assertEquals("w", opened.publicId)
+        assertEquals("c1", opened.conversationId)
+        assertEquals("m1", opened.messageId)
+
+        val session = ZintroWidgetEvent.fromEnvelope(
+            "sessionChanged",
+            JSONObject().put("status", "restored").put("publicId", "w"),
+        ) as ZintroWidgetEvent.SessionChanged
+        assertEquals("restored", session.status)
+
+        val connection = ZintroWidgetEvent.fromEnvelope(
+            "connectionStateChanged",
+            JSONObject().put("state", "connected"),
+        ) as ZintroWidgetEvent.ConnectionStateChanged
+        assertEquals("connected", connection.state)
+
+        val link = ZintroWidgetEvent.fromEnvelope(
+            "externalLink",
+            JSONObject().put("url", "https://example.com").put("target", "_blank"),
+        ) as ZintroWidgetEvent.ExternalLink
+        assertEquals("https://example.com", link.url)
+
+        val changed = ZintroWidgetEvent.fromEnvelope(
+            "configChanged",
+            JSONObject().put("publicId", "w").put("source", "admin"),
+        ) as ZintroWidgetEvent.ConfigChanged
+        assertEquals("admin", changed.source)
+
+        val conversation = ZintroWidgetEvent.fromEnvelope(
+            "conversationUpdated",
+            JSONObject().put("conversationId", "c1").put("status", "resolved"),
+        ) as ZintroWidgetEvent.ConversationUpdated
+        assertEquals("resolved", conversation.status)
+    }
 }
 
 class ZintroWidgetCommandTest {
@@ -277,6 +498,142 @@ class ZintroWidgetCommandTest {
     fun `escapes javascript line separators`() {
         val json = ZintroWidgetCommand.Prefill(prefill = mapOf("bio" to "a\u2028b\u2029c")).toJson()
         assertTrue(json.contains("\\u2028") || json.contains("\\u2029"))
+    }
+
+    @Test
+    fun `host command serializes catalog envelopes`() {
+        val command = ZintroWidgetCommand.HostCommand(
+            id = "x".repeat(150),
+            command = "markRead",
+            args = JSONObject().put("conversationId", "c1"),
+        )
+        val json = JSONObject(command.toJson())
+        assertEquals("zintro-widget-command", json.getString("type"))
+        assertEquals(120, json.getString("id").length)
+        assertEquals("markRead", json.getString("command"))
+        assertEquals("c1", json.getJSONObject("args").getString("conversationId"))
+        val script = command.toJavaScript()
+        assertTrue(script.startsWith("window.__zintroNativeReceive("))
+        assertTrue(script.contains("\"command\":\"markRead\""))
+
+        val escaped = ZintroWidgetCommand.HostCommand(
+            id = "cmd-1",
+            command = "error",
+            args = JSONObject().put("message", "a\u2028b\u2029c"),
+        ).toJavaScript()
+        assertTrue(escaped.contains("\\u2028"))
+        assertTrue(escaped.contains("\\u2029"))
+    }
+}
+
+class ZintroWidgetCommandResponseTest {
+    @Test
+    fun `parses success and failure responses`() {
+        val success = ZintroWidgetCommandResponse.from(
+            JSONObject()
+                .put("type", ZintroWidgetEvent.COMMAND_RESULT_TYPE)
+                .put("id", "cmd-1")
+                .put("ok", true)
+                .put("result", JSONObject().put("totalUnreadCount", 3)),
+        )
+        assertNotNull(success)
+        assertEquals("cmd-1", success!!.id)
+        assertTrue(success.ok)
+        assertNull(success.error)
+        assertEquals(3, success.result?.getInt("totalUnreadCount"))
+
+        val failure = ZintroWidgetCommandResponse.from(
+            JSONObject()
+                .put("type", ZintroWidgetEvent.COMMAND_RESULT_TYPE)
+                .put("id", "cmd-2")
+                .put("ok", false)
+                .put(
+                    "error",
+                    JSONObject()
+                        .put("code", "invalid_provider")
+                        .put("message", "provider must be apns or fcm")
+                        .put("retryable", true)
+                        .put("scope", "push"),
+                ),
+        )
+        assertNotNull(failure)
+        assertFalse(failure!!.ok)
+        assertNull(failure.result)
+        assertEquals(
+            ZintroWidgetCommandError(
+                "invalid_provider",
+                "provider must be apns or fcm",
+                true,
+                "push",
+            ),
+            failure.error,
+        )
+
+        val defaults = ZintroWidgetCommandResponse.from(
+            JSONObject()
+                .put("type", ZintroWidgetEvent.COMMAND_RESULT_TYPE)
+                .put("id", "cmd-3")
+                .put("ok", false),
+        )
+        assertEquals(
+            ZintroWidgetCommandError("widget_error", "Widget command failed"),
+            defaults?.error,
+        )
+    }
+
+    @Test
+    fun `rejects malformed command responses`() {
+        assertNull(
+            ZintroWidgetCommandResponse.from(
+                JSONObject().put("type", "wrong").put("id", "cmd").put("ok", true),
+            ),
+        )
+        assertNull(
+            ZintroWidgetCommandResponse.from(
+                JSONObject().put("type", ZintroWidgetEvent.COMMAND_RESULT_TYPE).put("ok", true),
+            ),
+        )
+        assertNull(
+            ZintroWidgetCommandResponse.from(
+                JSONObject()
+                    .put("type", ZintroWidgetEvent.COMMAND_RESULT_TYPE)
+                    .put("id", "i".repeat(121))
+                    .put("ok", true),
+            ),
+        )
+        assertNull(
+            ZintroWidgetCommandResponse.from(
+                JSONObject().put("type", ZintroWidgetEvent.COMMAND_RESULT_TYPE).put("id", "cmd"),
+            ),
+        )
+        assertNull(
+            ZintroWidgetCommandResponse.from(
+                JSONObject()
+                    .put("type", ZintroWidgetEvent.COMMAND_RESULT_TYPE)
+                    .put("id", "cmd")
+                    .put("ok", "yes"),
+            ),
+        )
+    }
+
+    @Test
+    fun `command errors truncate and default`() {
+        val error = ZintroWidgetCommandError(
+            code = "c".repeat(100),
+            message = "m".repeat(600),
+            scope = "s".repeat(100),
+            retryable = true,
+        ).toJson()
+        assertEquals(80, error.getString("code").length)
+        assertEquals(500, error.getString("message").length)
+        assertEquals(60, error.getString("scope").length)
+        assertTrue(error.getBoolean("retryable"))
+
+        val defaults = ZintroWidgetCommandError.fromJson(JSONObject())
+        assertEquals("widget_error", defaults.code)
+        assertEquals("Widget command failed", defaults.message)
+        assertEquals("widget", defaults.scope)
+        assertFalse(defaults.retryable)
     }
 }
 
@@ -368,6 +725,17 @@ class ZintroWidgetBridgeTest {
     fun `does not log or eval`() {
         assertFalse(script.contains("console."))
         assertFalse(script.contains("eval("))
+    }
+
+    @Test
+    fun `covers the full event catalog and command envelopes`() {
+        for (name in ZintroWidgetEvent.EVENT_NAMES) {
+            assertTrue("missing $name", script.contains("'$name': true"))
+        }
+        assertTrue(script.contains("'zintro-widget-event'"))
+        assertTrue(script.contains("'zintro-widget-command-result'"))
+        assertTrue(script.contains("sanitizePayload"))
+        assertTrue(script.contains("sanitizeValue"))
     }
 }
 

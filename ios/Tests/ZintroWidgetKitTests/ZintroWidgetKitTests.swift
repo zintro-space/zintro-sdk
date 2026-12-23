@@ -186,6 +186,163 @@ final class ZintroWidgetWebViewTests: XCTestCase {
         XCTAssertTrue(closed)
         XCTAssertEqual(events, [.minimize])
     }
+
+    func testMinimizeHidesForKeepAliveAndRestoreShowsWidget() throws {
+        let configuration = try ZintroWidgetConfiguration(
+            publicId: "abc",
+            keepAliveWhenMinimized: true
+        )
+        let controller = ZintroWidgetViewController(configuration: configuration)
+        var closed = false
+        var events: [ZintroWidgetEvent] = []
+        controller.onClose = { closed = true }
+        controller.onEvent = { events.append($0) }
+
+        controller.handle(.minimize)
+
+        XCTAssertTrue(controller.isMinimizedForKeepAlive)
+        XCTAssertTrue(controller.widgetView.isHidden)
+        XCTAssertFalse(closed)
+        XCTAssertEqual(events.count, 1)
+        if case .minimize = events[0] {
+        } else {
+            XCTFail("expected minimize event")
+        }
+
+        controller.restore()
+
+        XCTAssertFalse(controller.isMinimizedForKeepAlive)
+        XCTAssertFalse(controller.widgetView.isHidden)
+    }
+
+    func testMonitorIncomingTurnsOnKeepAlive() throws {
+        let configuration = try ZintroWidgetConfiguration(
+            publicId: "abc",
+            monitorIncoming: true
+        )
+        XCTAssertTrue(configuration.effectiveKeepAlive)
+        let controller = ZintroWidgetViewController(configuration: configuration)
+        var closed = false
+        controller.onClose = { closed = true }
+
+        controller.handle(.minimize)
+
+        XCTAssertTrue(controller.isMinimizedForKeepAlive)
+        XCTAssertTrue(controller.widgetView.isHidden)
+        XCTAssertFalse(closed)
+    }
+
+    func testCloseClearsKeepAliveAndTearsDown() throws {
+        let configuration = try ZintroWidgetConfiguration(
+            publicId: "abc",
+            keepAliveWhenMinimized: true
+        )
+        let controller = ZintroWidgetViewController(configuration: configuration)
+        var closed = false
+        var dismissed = false
+        controller.onClose = { closed = true }
+        controller.onDismiss = { dismissed = true }
+        controller.handle(.minimize)
+        XCTAssertTrue(controller.isMinimizedForKeepAlive)
+
+        controller.close()
+
+        XCTAssertFalse(controller.isMinimizedForKeepAlive)
+        XCTAssertTrue(closed)
+        XCTAssertFalse(dismissed)
+    }
+
+    func testPushPermissionStatusMapping() {
+        XCTAssertEqual(ZintroWidgetViewController.pushPermissionStatus(.authorized), "granted")
+        XCTAssertEqual(ZintroWidgetViewController.pushPermissionStatus(.provisional), "granted")
+        XCTAssertEqual(ZintroWidgetViewController.pushPermissionStatus(.ephemeral), "granted")
+        XCTAssertEqual(ZintroWidgetViewController.pushPermissionStatus(.denied), "denied")
+        XCTAssertEqual(ZintroWidgetViewController.pushPermissionStatus(.notDetermined), "prompt")
+    }
+
+    func testPushTokenAndConversationArgumentsAreValidated() throws {
+        let controller = ZintroWidgetViewController(
+            configuration: try ZintroWidgetConfiguration(publicId: "abc")
+        )
+        var errors: [ZintroWidgetCommandError] = []
+        controller.registerPushToken(provider: "web", platform: "ios", token: "t") { data, error in
+            XCTAssertNil(data)
+            errors.append(error as! ZintroWidgetCommandError)
+        }
+        controller.registerPushToken(provider: "apns", platform: "web", token: "t") { _, error in
+            errors.append(error as! ZintroWidgetCommandError)
+        }
+        controller.registerPushToken(provider: "apns", platform: "ios", token: "   ") { _, error in
+            errors.append(error as! ZintroWidgetCommandError)
+        }
+        controller.unregisterPushToken(provider: "web", token: "t") { _, error in
+            errors.append(error as! ZintroWidgetCommandError)
+        }
+        controller.unregisterPushToken(provider: "apns", token: "   ") { _, error in
+            errors.append(error as! ZintroWidgetCommandError)
+        }
+        controller.openConversation(conversationId: "   ") { _, error in
+            errors.append(error as! ZintroWidgetCommandError)
+        }
+        controller.handleNotificationOpened(payload: [:]) { _, error in
+            errors.append(error as! ZintroWidgetCommandError)
+        }
+
+        XCTAssertEqual(
+            errors.map(\.code),
+            [
+                "invalid_provider",
+                "invalid_platform",
+                "invalid_token",
+                "invalid_provider",
+                "invalid_token",
+                "invalid_arguments",
+                "invalid_arguments",
+            ]
+        )
+    }
+
+    func testPendingHostCommandsFailWhenWidgetIsDestroyed() throws {
+        let controller = ZintroWidgetViewController(
+            configuration: try ZintroWidgetConfiguration(publicId: "abc")
+        )
+        let unread = expectation(description: "getUnread")
+        let opened = expectation(description: "notificationOpened")
+        let registered = expectation(description: "registerPushToken")
+        var destroyedCodes: [String] = []
+
+        controller.getUnread { data, error in
+            XCTAssertNil(data)
+            destroyedCodes.append((error as? ZintroWidgetCommandError)?.code ?? "missing")
+            unread.fulfill()
+        }
+        controller.handleNotificationOpened(payload: [
+            "data": [
+                "conversation_id": "c1",
+                "public_id": "abc",
+                "message_id": "m1",
+            ]
+        ]) { data, error in
+            XCTAssertNil(data)
+            destroyedCodes.append((error as? ZintroWidgetCommandError)?.code ?? "missing")
+            opened.fulfill()
+        }
+        controller.registerPushToken(
+            provider: " APNS ",
+            platform: " iOS ",
+            token: " token-1 ",
+            environment: "sandbox"
+        ) { data, error in
+            XCTAssertNil(data)
+            destroyedCodes.append((error as? ZintroWidgetCommandError)?.code ?? "missing")
+            registered.fulfill()
+        }
+
+        controller.destroy(animated: false)
+
+        wait(for: [unread, opened, registered], timeout: 2)
+        XCTAssertEqual(destroyedCodes, ["destroyed", "destroyed", "destroyed"])
+    }
 }
 
 @MainActor
