@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name = 'ZintroWidgetCore'
-  s.version = '1.0.8'
+  s.version = '1.0.9'
   s.summary = 'Platform-independent types for the ZinTro support widget SDK.'
   s.license = { :type => 'MIT', :file => 'LICENSE' }
   s.homepage = 'https://doc.zintro.space/widget-sdk'

@@ -1,6 +1,6 @@
 {
   "name": "@zintro-space/capacitor-widget",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "Capacitor adapter for the ZinTro support widget.",
   "type": "module",
   "main": "dist/esm/index.js",
