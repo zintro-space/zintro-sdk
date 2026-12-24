@@ -89,7 +89,8 @@ public class ZintroWidgetPlugin extends Plugin {
                 call.getString("chatLocale"),
                 valueOr(call.getString("panelCorners"), ZintroWidgetConfiguration.PANEL_CORNERS_ROUNDED),
                 Boolean.TRUE.equals(call.getBoolean("keepAliveWhenMinimized")),
-                Boolean.TRUE.equals(call.getBoolean("monitorIncoming"))
+                Boolean.TRUE.equals(call.getBoolean("monitorIncoming")),
+                "capacitor"
             );
             getActivity().runOnUiThread(() -> showWidget(configuration));
             call.resolve();

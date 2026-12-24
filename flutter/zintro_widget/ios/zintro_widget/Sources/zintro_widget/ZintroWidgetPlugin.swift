@@ -105,7 +105,8 @@ public class ZintroWidgetPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
                 chatLocale: arguments["chatLocale"] as? String,
                 panelCorners: ZintroWidgetPanelCorners(raw: arguments["panelCorners"] as? String),
                 keepAliveWhenMinimized: arguments["keepAliveWhenMinimized"] as? Bool ?? false,
-                monitorIncoming: arguments["monitorIncoming"] as? Bool ?? false
+                monitorIncoming: arguments["monitorIncoming"] as? Bool ?? false,
+                sdk: "flutter"
             )
         } catch {
             result(FlutterError(code: "bad-configuration", message: "\(error)", details: nil))

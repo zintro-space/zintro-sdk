@@ -177,6 +177,7 @@ class ZintroWidgetPlugin :
                     ?: ZintroWidgetConfiguration.PANEL_CORNERS_ROUNDED,
                 keepAliveWhenMinimized = arguments["keepAliveWhenMinimized"] as? Boolean ?: false,
                 monitorIncoming = arguments["monitorIncoming"] as? Boolean ?: false,
+                sdk = "flutter",
             )
         } catch (error: Exception) {
             result.error("bad-configuration", error.message, null)

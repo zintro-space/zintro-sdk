@@ -24,6 +24,8 @@ data class ZintroWidgetConfiguration @JvmOverloads constructor(
     val keepAliveWhenMinimized: Boolean = false,
     /** Keep monitoring incoming messages while minimized; implies keep-alive. */
     val monitorIncoming: Boolean = false,
+    /** Host runtime that opened the widget, sent as `sdk` (android by default). */
+    val sdk: String = DEFAULT_SDK,
 ) {
     init {
         require(publicId.isNotBlank()) { "publicId must not be blank" }
@@ -78,6 +80,9 @@ data class ZintroWidgetConfiguration @JvmOverloads constructor(
             ?.lowercase()
             ?.takeIf { it.isNotEmpty() && it.length <= MAXIMUM_CHAT_LOCALE_LENGTH && CHAT_LOCALE_PATTERN.matches(it) }
 
+    val normalizedSdk: String
+        get() = sdk.trim().lowercase().takeIf { it in ALLOWED_SDKS } ?: DEFAULT_SDK
+
     companion object {
         const val DEFAULT_WIDGET_ORIGIN = "https://zintro.space"
         const val DEFAULT_API_ORIGIN = "https://api.zintro.space"
@@ -89,6 +94,8 @@ data class ZintroWidgetConfiguration @JvmOverloads constructor(
         const val DEFAULT_SITE_ORIGIN = "https://localhost"
         const val PANEL_CORNERS_ROUNDED = "rounded"
         const val PANEL_CORNERS_FLAT = "flat"
+        const val DEFAULT_SDK = "android"
+        private val ALLOWED_SDKS = setOf("web", "capacitor", "ios", "android", "flutter")
         const val MAXIMUM_PUBLIC_ID_LENGTH = 256
         const val MAXIMUM_SITE_ORIGIN_LENGTH = 2048
         const val MAXIMUM_PREFILL_ENTRIES = 32

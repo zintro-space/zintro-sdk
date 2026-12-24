@@ -169,6 +169,7 @@ class ZintroWidgetActivity : ComponentActivity() {
         private const val EXTRA_CHAT_LOCALE = "zintro.chatLocale"
         private const val EXTRA_KEEP_ALIVE_WHEN_MINIMIZED = "zintro.keepAliveWhenMinimized"
         private const val EXTRA_MONITOR_INCOMING = "zintro.monitorIncoming"
+        private const val EXTRA_SDK = "zintro.sdk"
 
         fun intent(context: Context, configuration: ZintroWidgetConfiguration): Intent =
             Intent(context, ZintroWidgetActivity::class.java).apply {
@@ -184,6 +185,7 @@ class ZintroWidgetActivity : ComponentActivity() {
                 putExtra(EXTRA_CHAT_LOCALE, configuration.chatLocale)
                 putExtra(EXTRA_KEEP_ALIVE_WHEN_MINIMIZED, configuration.keepAliveWhenMinimized)
                 putExtra(EXTRA_MONITOR_INCOMING, configuration.monitorIncoming)
+                putExtra(EXTRA_SDK, configuration.sdk)
                 if (configuration.prefill.isNotEmpty()) {
                     putExtra(
                         EXTRA_PREFILL,
@@ -224,6 +226,8 @@ class ZintroWidgetActivity : ComponentActivity() {
                         false,
                     ) == true,
                     monitorIncoming = intent?.getBooleanExtra(EXTRA_MONITOR_INCOMING, false) == true,
+                    sdk = intent?.getStringExtra(EXTRA_SDK)
+                        ?: ZintroWidgetConfiguration.DEFAULT_SDK,
                 )
             }.getOrNull()
         }

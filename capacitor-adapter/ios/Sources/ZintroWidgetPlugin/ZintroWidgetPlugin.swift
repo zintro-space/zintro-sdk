@@ -53,7 +53,8 @@ public class ZintroWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
                 chatLocale: call.getString("chatLocale"),
                 panelCorners: ZintroWidgetPanelCorners(raw: call.getString("panelCorners")),
                 keepAliveWhenMinimized: call.getBool("keepAliveWhenMinimized") ?? false,
-                monitorIncoming: call.getBool("monitorIncoming") ?? false
+                monitorIncoming: call.getBool("monitorIncoming") ?? false,
+                sdk: "capacitor"
             )
         } catch {
             call.reject("Invalid widget configuration: \(error)")

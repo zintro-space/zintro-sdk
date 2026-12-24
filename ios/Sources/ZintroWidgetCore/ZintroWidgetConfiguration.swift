@@ -53,6 +53,8 @@ public struct ZintroWidgetConfiguration: Equatable, Sendable {
     public let keepAliveWhenMinimized: Bool
     /// Keep monitoring incoming messages while minimized. Implies keep-alive.
     public let monitorIncoming: Bool
+    /// Host runtime that opened the widget, sent as `sdk` (ios by default).
+    public let sdk: String
 
     /// Effective keep-alive behavior: enabled by either opt-in flag.
     public var effectiveKeepAlive: Bool {
@@ -72,7 +74,8 @@ public struct ZintroWidgetConfiguration: Equatable, Sendable {
         chatLocale: String? = nil,
         panelCorners: ZintroWidgetPanelCorners = .rounded,
         keepAliveWhenMinimized: Bool = false,
-        monitorIncoming: Bool = false
+        monitorIncoming: Bool = false,
+        sdk: String = "ios"
     ) throws {
         let trimmedId = publicId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedId.isEmpty else {
@@ -105,6 +108,13 @@ public struct ZintroWidgetConfiguration: Equatable, Sendable {
         self.panelCorners = panelCorners
         self.keepAliveWhenMinimized = keepAliveWhenMinimized
         self.monitorIncoming = monitorIncoming
+        self.sdk = Self.normalizedSdk(sdk)
+    }
+
+    static func normalizedSdk(_ sdk: String) -> String {
+        let value = sdk.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let allowed: Set<String> = ["web", "capacitor", "ios", "android", "flutter"]
+        return allowed.contains(value) ? value : "ios"
     }
 
     /// Mirrors the web loader: the production site talks to `api.zintro.space`,
