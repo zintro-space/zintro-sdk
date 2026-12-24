@@ -42,7 +42,7 @@ repositories {
 dependencies {
     implementation project(':capacitor-android')
     // The native widget SDK published on Maven Central.
-    implementation 'space.zintro:zintro-widget:1.0.9'
+    implementation 'space.zintro:zintro-widget:1.1.0'
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     testImplementation "junit:junit:$junitVersion"
 }
