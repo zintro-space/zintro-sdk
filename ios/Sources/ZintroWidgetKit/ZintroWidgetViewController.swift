@@ -29,6 +29,7 @@ public final class ZintroWidgetViewController: UIViewController {
     /// Current expanded state when the controller owns a sheet.
     public private(set) var isMaximized = false
     private var lastSafeArea: (top: Int, bottom: Int)?
+    private var isExplicitlyClosing = false
 
     public init(configuration: ZintroWidgetConfiguration) {
         self.configuration = configuration
@@ -122,7 +123,7 @@ public final class ZintroWidgetViewController: UIViewController {
             // clears the minimized flag and tears down normally.
             return
         }
-        widgetView.tearDown()
+        widgetView.closeGracefully()
     }
 
     /// Applies the panel's medium/large sheet detents when the host presents
@@ -165,8 +166,9 @@ public final class ZintroWidgetViewController: UIViewController {
     /// Explicitly closes the widget and tears down the WebView, even when
     /// keep-alive is enabled.
     public func close() {
+        isExplicitlyClosing = true
         isMinimizedForKeepAlive = false
-        widgetView.tearDown()
+        widgetView.closeGracefully()
         if let onClose {
             onClose()
         } else {
@@ -178,7 +180,9 @@ public final class ZintroWidgetViewController: UIViewController {
     /// `onClose`/`onDismiss` callbacks. Used by plugin hosts replacing or
     /// closing an instance they own.
     public func destroy(animated: Bool = true, completion: (() -> Void)? = nil) {
+        isExplicitlyClosing = true
         isMinimizedForKeepAlive = false
+        widgetView.notifyClosing()
         widgetView.tearDown()
         if presentingViewController != nil {
             dismiss(animated: animated, completion: completion)
@@ -539,14 +543,31 @@ public final class ZintroWidgetViewController: UIViewController {
 }
 
 extension ZintroWidgetViewController: UIAdaptivePresentationControllerDelegate {
+    public func presentationControllerWillDismiss(
+        _ presentationController: UIPresentationController
+    ) {
+        // Swiping the sheet down is the iOS "hide" gesture: with keep-alive we
+        // retain the hidden WebView so active calls/screen shares keep running
+        // and the next `open` restores the same widget session.
+        guard configuration.effectiveKeepAlive,
+              !isExplicitlyClosing,
+              !isMinimizedForKeepAlive else {
+            return
+        }
+        isMinimizedForKeepAlive = true
+        widgetView.isHidden = true
+        onEvent?(.minimize)
+    }
+
     public func presentationControllerDidDismiss(
         _ presentationController: UIPresentationController
     ) {
         if configuration.effectiveKeepAlive && isMinimizedForKeepAlive {
             return
         }
+        isExplicitlyClosing = false
         isMinimizedForKeepAlive = false
-        widgetView.tearDown()
+        widgetView.closeGracefully()
         onDismiss?()
     }
 }

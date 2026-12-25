@@ -252,6 +252,37 @@ final class ZintroWidgetWebViewTests: XCTestCase {
         XCTAssertFalse(dismissed)
     }
 
+    func testSwipeDismissWithKeepAliveBehavesLikeMinimize() throws {
+        let configuration = try ZintroWidgetConfiguration(
+            publicId: "abc",
+            keepAliveWhenMinimized: true
+        )
+        let controller = ZintroWidgetViewController(configuration: configuration)
+        var events: [ZintroWidgetEvent] = []
+        var dismissed = false
+        controller.onEvent = { events.append($0) }
+        controller.onDismiss = { dismissed = true }
+        let presentation = UIPresentationController(
+            presentedViewController: UIViewController(),
+            presenting: nil
+        )
+
+        controller.presentationControllerWillDismiss(presentation)
+
+        XCTAssertTrue(controller.isMinimizedForKeepAlive)
+        XCTAssertTrue(controller.widgetView.isHidden)
+        XCTAssertEqual(events, [.minimize])
+        XCTAssertFalse(dismissed)
+
+        controller.presentationControllerDidDismiss(presentation)
+        XCTAssertFalse(dismissed)
+        XCTAssertTrue(controller.isMinimizedForKeepAlive)
+
+        controller.restore()
+        XCTAssertFalse(controller.isMinimizedForKeepAlive)
+        XCTAssertFalse(controller.widgetView.isHidden)
+    }
+
     func testPushPermissionStatusMapping() {
         XCTAssertEqual(ZintroWidgetViewController.pushPermissionStatus(.authorized), "granted")
         XCTAssertEqual(ZintroWidgetViewController.pushPermissionStatus(.provisional), "granted")

@@ -379,7 +379,15 @@ class ZintroWidgetPlugin :
         }
         dismissWidget()
         maximized = false
-        val next = Dialog(activity, space.zintro.widget.R.style.Theme_ZintroWidget_Dialog)
+        val next = object : Dialog(activity, space.zintro.widget.R.style.Theme_ZintroWidget_Dialog) {
+            override fun cancel() {
+                if (configuration.effectiveKeepAlive) {
+                    hideWidget()
+                    return
+                }
+                super.cancel()
+            }
+        }
         val view = ZintroWidgetView(activity).apply {
             applyImeInsets = true
             applySystemBarInsets = true
@@ -394,9 +402,8 @@ class ZintroWidgetPlugin :
         }
         // Dialog dismiss listeners fire asynchronously, so only clear the
         // fields if this dialog is still the current one. Always release the
-        // dismissed dialog's own WebView.
+        // dismissed dialog's own WebView after letting the page end any call.
         next.setOnDismissListener {
-            view.destroy()
             if (widgetView === view) {
                 widgetView = null
                 activeConfiguration = null
@@ -404,6 +411,7 @@ class ZintroWidgetPlugin :
                     dialog = null
                 }
             }
+            view.closeGracefully { view.destroy() }
         }
         next.show()
         dialog = next
@@ -442,7 +450,7 @@ class ZintroWidgetPlugin :
             current.setOnDismissListener(null)
             current.dismiss()
         }
-        view?.destroy()
+        view?.closeGracefully { view.destroy() }
     }
 
     private fun forward(event: ZintroWidgetEvent) {

@@ -31,6 +31,7 @@ public final class ZintroWidgetWebView: UIView {
     private var pendingHostCommands: [String: ([String: Any]?, Error?) -> Void] = [:]
     private var didLoad = false
     private var didTearDown = false
+    private var isClosingGracefully = false
 
     /// Opt-in for `getUserMedia({ video })`. The widget only records audio
     /// (voice notes/calls), and granting camera would require the host app to
@@ -194,6 +195,32 @@ public final class ZintroWidgetWebView: UIView {
             return
         }
         evaluateHost(request)
+    }
+
+    /// Tells the widget page to end any active call/share before the host tears
+    /// the WebView down. Best effort: the native teardown still proceeds.
+    public func notifyClosing() {
+        guard !didTearDown, isReady,
+              let script = ZintroWidgetJavaScript.command(.close) else {
+            return
+        }
+        webView.evaluateJavaScript(script, completionHandler: nil)
+    }
+
+    /// Graceful close used for user-initiated dismissals so the page can end
+    /// the call with a keepalive request and stop capture tracks first.
+    public func closeGracefully(completion: (() -> Void)? = nil) {
+        guard !didTearDown, !isClosingGracefully else {
+            completion?()
+            return
+        }
+        isClosingGracefully = true
+        notifyClosing()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            self.isClosingGracefully = false
+            self.tearDown()
+            completion?()
+        }
     }
 
     public func tearDown() {

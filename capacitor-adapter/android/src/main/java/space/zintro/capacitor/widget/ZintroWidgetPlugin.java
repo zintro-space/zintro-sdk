@@ -377,7 +377,16 @@ public class ZintroWidgetPlugin extends Plugin {
         dismissWidget();
         maximized = false;
 
-        Dialog next = new Dialog(getActivity(), space.zintro.widget.R.style.Theme_ZintroWidget_Dialog);
+        Dialog next = new Dialog(getActivity(), space.zintro.widget.R.style.Theme_ZintroWidget_Dialog) {
+            @Override
+            public void cancel() {
+                if (configuration.getEffectiveKeepAlive()) {
+                    hideWidget();
+                    return;
+                }
+                super.cancel();
+            }
+        };
         ZintroWidgetView view = new ZintroWidgetView(getActivity());
         view.setApplyImeInsets(true);
         view.setApplySystemBarInsets(true);
@@ -424,9 +433,8 @@ public class ZintroWidgetPlugin extends Plugin {
         }
         // Dialog dismiss listeners fire asynchronously, so only clear the
         // fields if this dialog is still the current one. Always release the
-        // dismissed dialog's own WebView.
+        // dismissed dialog's own WebView after letting the page end any call.
         next.setOnDismissListener(dismissed -> {
-            view.destroy();
             if (widgetView == view) {
                 widgetView = null;
                 activeConfiguration = null;
@@ -434,6 +442,7 @@ public class ZintroWidgetPlugin extends Plugin {
                     dialog = null;
                 }
             }
+            view.closeGracefully(view::destroy);
         });
 
         next.show();
@@ -475,7 +484,7 @@ public class ZintroWidgetPlugin extends Plugin {
             current.dismiss();
         }
         if (view != null) {
-            view.destroy();
+            view.closeGracefully(view::destroy);
         }
     }
 

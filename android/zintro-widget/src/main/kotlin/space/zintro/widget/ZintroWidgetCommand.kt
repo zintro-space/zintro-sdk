@@ -65,6 +65,7 @@ data class ZintroWidgetCommandResponse(
 /** Commands the native host sends into the widget page. */
 sealed class ZintroWidgetCommand {
     data object Open : ZintroWidgetCommand()
+    data object Close : ZintroWidgetCommand()
 
     data class Prefill(
         val prefill: Map<String, String>,
@@ -90,6 +91,7 @@ sealed class ZintroWidgetCommand {
 
     fun toJson(): String = when (this) {
         Open -> JSONObject().put("type", "zintro-widget-open").toString()
+        Close -> JSONObject().put("type", "zintro-widget-close").toString()
         is Prefill -> JSONObject().apply {
             put("type", "zintro-widget-prefill")
             put("prefill", JSONObject().apply { sanitizedPrefill(prefill).forEach { (key, value) -> put(key, value) } })

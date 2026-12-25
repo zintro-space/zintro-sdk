@@ -462,6 +462,13 @@ class ZintroWidgetCommandTest {
     }
 
     @Test
+    fun `close command payload`() {
+        val json = JSONObject(ZintroWidgetCommand.Close.toJson())
+        assertEquals("zintro-widget-close", json.getString("type"))
+        assertTrue(ZintroWidgetCommand.Close.toJavaScript().contains("zintro-widget-close"))
+    }
+
+    @Test
     fun `prefill command omits unset fields`() {
         val json = JSONObject(
             ZintroWidgetCommand.Prefill(prefill = mapOf("email" to "a@example.com")).toJson(),

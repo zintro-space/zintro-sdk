@@ -98,6 +98,7 @@ The host dispatches a `MessageEvent` to the widget page.
 | `type` | Extra fields | Meaning |
 | --- | --- | --- |
 | `zintro-widget-open` | - | open the panel/resume a conversation |
+| `zintro-widget-close` | - | native host is tearing down the WebView; end active calls/shares cleanly |
 | `zintro-widget-prefill` | `prefill`, `themeColor`, `themeColorEnd`, `pagePath` | visitor identity and page context |
 
 The widget only accepts a host message when `event.source === window.parent`

@@ -239,6 +239,10 @@ final class ZintroWidgetMessageTests: XCTestCase {
 
     func testOpenCommandPayload() {
         XCTAssertEqual(ZintroWidgetCommand.open.payload["type"] as? String, "zintro-widget-open")
+        XCTAssertEqual(ZintroWidgetCommand.close.payload["type"] as? String, "zintro-widget-close")
+        XCTAssertTrue(
+            ZintroWidgetJavaScript.command(.close)?.contains("zintro-widget-close") == true
+        )
     }
 
     func testPrefillCommandOmitsUnsetFields() {

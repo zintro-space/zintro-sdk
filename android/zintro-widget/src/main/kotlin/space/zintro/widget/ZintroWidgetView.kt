@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.graphics.Outline
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
 import android.view.View
@@ -51,6 +52,7 @@ class ZintroWidgetView @JvmOverloads constructor(
 
     val webView: WebView = WebView(context)
     private val widgetAudio = ZintroWidgetAudio(context)
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     /** Called for every allow-listed widget event. */
     var onEvent: ((ZintroWidgetEvent) -> Unit)? = null
@@ -114,6 +116,7 @@ class ZintroWidgetView @JvmOverloads constructor(
     private var lastKeyboardOpen = false
     private val bridgeInstalled = AtomicBoolean(false)
     private var destroyed = false
+    private var closing = false
 
     init {
         addView(webView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -741,10 +744,44 @@ class ZintroWidgetView @JvmOverloads constructor(
         return true
     }
 
+    /** Tells the widget page to end any active call/share before teardown. */
+    fun notifyClosing() {
+        if (destroyed || !isReady) return
+        webView.evaluateJavascript(ZintroWidgetCommand.Close.toJavaScript(), null)
+    }
+
+    /**
+     * Graceful close used for user-initiated dismissals so the page can end
+     * the active call with a keepalive request and stop capture first.
+     */
+    fun closeGracefully(onComplete: () -> Unit = {}) {
+        if (destroyed || closing) {
+            onComplete()
+            return
+        }
+        if (!isReady) {
+            onComplete()
+            return
+        }
+        closing = true
+        val completed = AtomicBoolean(false)
+        val finish = Runnable {
+            if (completed.compareAndSet(false, true)) {
+                closing = false
+                onComplete()
+            }
+        }
+        mainHandler.postDelayed(finish, 150)
+        webView.evaluateJavascript(ZintroWidgetCommand.Close.toJavaScript()) {
+            mainHandler.post(finish)
+        }
+    }
+
     /** Releases the WebView. The view is not usable afterwards. */
     fun destroy() {
         if (destroyed) return
         destroyed = true
+        closing = false
         widgetAudio.restore()
         pendingCommands.clear()
         val pendingCallbacks = pendingHostCommands.toMap()

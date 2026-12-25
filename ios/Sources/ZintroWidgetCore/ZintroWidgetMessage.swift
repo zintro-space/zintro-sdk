@@ -893,6 +893,7 @@ private struct ZintroWidgetPayloadReader {
 /// Commands the native host sends into the widget page.
 public enum ZintroWidgetCommand: Equatable, Sendable {
     case open
+    case close
     case prefill(
         prefill: [String: String],
         themeColor: String?,
@@ -906,6 +907,8 @@ public enum ZintroWidgetCommand: Equatable, Sendable {
         switch self {
         case .open:
             return ["type": "zintro-widget-open"]
+        case .close:
+            return ["type": "zintro-widget-close"]
         case let .prefill(prefill, themeColor, themeColorEnd, pagePath):
             var payload: [String: Any] = [
                 "type": "zintro-widget-prefill",

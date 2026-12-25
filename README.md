@@ -186,9 +186,11 @@ availability still depends on the OS/browser and routing hardware.
    `adb shell dumpsys window | grep mImeInsets` or the IME inset logs confirm
    the bottom inset; on iOS use Safari Web Inspector (DEBUG builds set
    `isInspectable`, iOS 16.4+) to check `100dvh`/`env(safe-area-inset-bottom)`.
-3. Drag the sheet down on iOS and dismiss via minimize: the next `open` must
-   present cleanly; on Android dismiss/reopen and rotate without leaks
-   (`adb shell dumpsys activity` / LeakCanary).
+3. Drag the sheet down on iOS and dismiss via minimize: with keep-alive the
+   next `open` must present cleanly and an active call/share keeps running; on
+   Android dismiss/reopen and rotate without leaks (`adb shell dumpsys activity`
+   / LeakCanary). With keep-alive off, dismissal must end any active call/share
+   before teardown.
 4. Tap an external link, a `target=_blank` link and a `mailto:` link: each
    leaves the WebView via the system browser/handler.
 5. Request a voice note (microphone) and, if `allowCamera`/camera is touched,
