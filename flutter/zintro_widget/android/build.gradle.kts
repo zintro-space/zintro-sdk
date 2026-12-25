@@ -1,5 +1,5 @@
 group = "space.zintro.flutter"
-version = "1.1.2"
+version = "1.1.3"
 
 buildscript {
     val kotlinVersion = "2.4.20"
@@ -56,5 +56,5 @@ kotlin {
 
 dependencies {
     // The native widget SDK published on Maven Central.
-    implementation("space.zintro:zintro-widget:1.1.2")
+    implementation("space.zintro:zintro-widget:1.1.3")
 }
