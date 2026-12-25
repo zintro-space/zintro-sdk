@@ -72,6 +72,13 @@ class ZintroWidgetView @JvmOverloads constructor(
         params: WebChromeClient.FileChooserParams,
     ) -> Unit)? = null
 
+    /**
+     * Optional host hook for WebView audio permission prompts using the
+     * AndroidX Activity Result API. The host requests RECORD_AUDIO and reports
+     * the answer through [onAudioPermissionResult].
+     */
+    var onAudioPermissionRequest: ((PermissionRequest) -> Unit)? = null
+
     var applyImeInsets: Boolean = true
     var applySystemBarInsets: Boolean = false
 
@@ -95,6 +102,7 @@ class ZintroWidgetView @JvmOverloads constructor(
     private var fallbackScript: String? = null
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingAudioPermissionRequest: PermissionRequest? = null
+    private var pendingAudioPermissionTimeout: Runnable? = null
     private var statusBarInset = 0
     private var navigationBarInset = 0
     private var imeInset = 0
@@ -685,10 +693,45 @@ class ZintroWidgetView @JvmOverloads constructor(
             return true
         }
         if (requestCode != RECORD_AUDIO_REQUEST) return false
-        val pending = pendingAudioPermissionRequest ?: return true
-        pendingAudioPermissionRequest = null
         val granted = grantResults.isNotEmpty() &&
             grantResults[0] == PackageManager.PERMISSION_GRANTED
+        onAudioPermissionResult(granted)
+        return true
+    }
+
+    private fun clearAudioPermissionTimeout() {
+        pendingAudioPermissionTimeout?.let(::removeCallbacks)
+        pendingAudioPermissionTimeout = null
+    }
+
+    /**
+     * Stores one WebView audio-capture request and guarantees it is settled:
+     * a missing host callback times out instead of leaving getUserMedia
+     * pending forever.
+     */
+    private fun beginAudioPermissionRequest(request: PermissionRequest) {
+        pendingAudioPermissionRequest?.deny()
+        clearAudioPermissionTimeout()
+        pendingAudioPermissionRequest = request
+        val timeout = Runnable {
+            if (pendingAudioPermissionRequest === request) {
+                pendingAudioPermissionRequest = null
+                pendingAudioPermissionTimeout = null
+                request.deny()
+            }
+        }
+        pendingAudioPermissionTimeout = timeout
+        postDelayed(timeout, AUDIO_PERMISSION_TIMEOUT_MS)
+    }
+
+    /**
+     * Completes the pending WebView audio-capture request from a host
+     * permission result. Returns false when there is no pending request.
+     */
+    fun onAudioPermissionResult(granted: Boolean): Boolean {
+        val pending = pendingAudioPermissionRequest ?: return false
+        pendingAudioPermissionRequest = null
+        clearAudioPermissionTimeout()
         if (granted) {
             widgetAudio.activateForVoiceCapture()
             pending.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
@@ -720,6 +763,7 @@ class ZintroWidgetView @JvmOverloads constructor(
         pendingPushPermissionCallback = null
         pendingFileCallback?.onReceiveValue(null)
         pendingFileCallback = null
+        clearAudioPermissionTimeout()
         pendingAudioPermissionRequest?.deny()
         pendingAudioPermissionRequest = null
         ViewCompat.setWindowInsetsAnimationCallback(this, null)
@@ -784,14 +828,23 @@ class ZintroWidgetView @JvmOverloads constructor(
                     Manifest.permission.RECORD_AUDIO,
                 ) == PackageManager.PERMISSION_GRANTED
             ) {
+                pendingAudioPermissionRequest?.deny()
+                pendingAudioPermissionRequest = null
+                clearAudioPermissionTimeout()
                 widgetAudio.activateForVoiceCapture()
                 request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
                 return
             }
-            // Ask the host activity for the Android runtime permission, then
-            // grant or deny the WebView capture request with the user's answer.
-            pendingAudioPermissionRequest?.deny()
-            pendingAudioPermissionRequest = request
+            // Ask the host for the Android runtime permission, then grant or
+            // deny the WebView capture request with the user's answer. Hosts
+            // using AndroidX Activity Result register the hook; legacy hosts
+            // still receive the forwarded activity permission result.
+            beginAudioPermissionRequest(request)
+            val audioPermissionRequester = onAudioPermissionRequest
+            if (audioPermissionRequester != null) {
+                audioPermissionRequester(request)
+                return
+            }
             ActivityCompat.requestPermissions(
                 activity,
                 arrayOf(Manifest.permission.RECORD_AUDIO),
@@ -831,6 +884,7 @@ class ZintroWidgetView @JvmOverloads constructor(
         const val FILE_CHOOSER_REQUEST = 4_842
         const val RECORD_AUDIO_REQUEST = 4_843
         const val PUSH_PERMISSION_REQUEST = 4_844
+        private const val AUDIO_PERMISSION_TIMEOUT_MS = 60_000L
 
         @JvmStatic
         fun pushPermissionStatus(context: Context): String {

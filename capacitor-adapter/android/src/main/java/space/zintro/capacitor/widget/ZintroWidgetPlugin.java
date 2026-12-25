@@ -1,5 +1,6 @@
 package space.zintro.capacitor.widget;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Intent;
@@ -44,6 +45,7 @@ public class ZintroWidgetPlugin extends Plugin {
     private ZintroWidgetConfiguration activeConfiguration;
     private ValueCallback<Uri[]> pendingFileCallback;
     private ActivityResultLauncher<Intent> fileChooserLauncher;
+    private ActivityResultLauncher<String[]> audioPermissionLauncher;
     private boolean maximized = false;
 
     @Override
@@ -64,6 +66,17 @@ public class ZintroWidgetPlugin extends Plugin {
                     );
                 }
                 callback.onReceiveValue(uris);
+            }
+        );
+        audioPermissionLauncher = getActivity().registerForActivityResult(
+            new ActivityResultContracts.RequestMultiplePermissions(),
+            result -> {
+                ZintroWidgetView view = widgetView;
+                if (view != null) {
+                    view.onAudioPermissionResult(
+                        Boolean.TRUE.equals(result.get(Manifest.permission.RECORD_AUDIO))
+                    );
+                }
             }
         );
     }
@@ -389,6 +402,14 @@ public class ZintroWidgetPlugin extends Plugin {
             } else {
                 pendingFileCallback = null;
                 callback.onReceiveValue(null);
+            }
+            return kotlin.Unit.INSTANCE;
+        });
+        view.setOnAudioPermissionRequest(request -> {
+            if (audioPermissionLauncher == null) {
+                request.deny();
+            } else {
+                audioPermissionLauncher.launch(new String[] { Manifest.permission.RECORD_AUDIO });
             }
             return kotlin.Unit.INSTANCE;
         });
