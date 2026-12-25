@@ -9,7 +9,7 @@ Documentation: [doc.zintro.space/widget-sdk](https://doc.zintro.space/widget-sdk
 Swift Package Manager:
 
 ```swift
-.package(url: "https://github.com/zintro-space/zintro-sdk.git", from: "1.0.0")
+.package(url: "https://github.com/zintro-space/zintro-sdk.git", from: "1.1.0")
 // or a local checkout:
 // .package(path: "path/to/zintro-sdk")
 ```
@@ -21,6 +21,22 @@ import ZintroWidgetKit
 CocoaPods (local podspecs only; Trunk is read-only for new pods):
 `pod 'ZintroWidgetCore', :path => 'path/to/zintro-sdk'` and
 `pod 'ZintroWidgetKit', :path => 'path/to/zintro-sdk'`.
+
+## Upgrading across Swift initializer changes
+
+When an upgrade adds new initializer arguments (for example the `sdk:`
+argument added in `1.1.0`), resolve Swift packages explicitly before building
+so Xcode does not keep compiling against an older pinned checkout:
+
+```sh
+xcodebuild -resolvePackageDependencies -project ios/App/App.xcodeproj -scheme App
+```
+
+Or use **File → Packages → Resolve Package Versions** in Xcode. Confirm
+`Package.resolved` points to the new `zintro-sdk` version; if the old pin
+persists, delete `Package.resolved` and resolve again. A missing-argument or
+`Extra argument` compiler error after upgrading usually means the resolved
+package graph is stale.
 
 ## Usage
 

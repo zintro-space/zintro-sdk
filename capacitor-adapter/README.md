@@ -111,7 +111,8 @@ Swift Package Manager is recommended (CocoaPods Trunk is read-only for new
 pods).
 
 - SPM: the plugin package resolves `ZintroWidgetKit` from
-  `https://github.com/zintro-space/zintro-sdk.git` at version `1.0.0`.
+  `https://github.com/zintro-space/zintro-sdk.git` at version `1.1.0` or
+  newer.
 
 - CocoaPods (local podspec paths only): in the app `Podfile`, add
 
@@ -120,6 +121,28 @@ pods).
   pod 'ZintroWidgetKit', :path => 'path/to/zintro-sdk'
   pod 'ZintroSpaceCapacitorWidget', :path => 'path/to/zintro-sdk/capacitor-adapter'
   ```
+
+### Upgrading the plugin (iOS SwiftPM)
+
+After upgrading `@zintro-space/capacitor-widget` (for example to `1.1.0`), run
+`npx cap sync` **and explicitly resolve Swift packages** before building in
+Xcode:
+
+```sh
+xcodebuild -resolvePackageDependencies -project ios/App/App.xcodeproj -scheme App
+```
+
+In Xcode this is **File → Packages → Resolve Package Versions** (or **Update to
+Latest Package Versions**). Confirm `ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`
+now resolves `zintro-sdk` to the compatible version (for plugin `1.1.0`, at
+least `1.1.0`), not an older checkout such as `1.0.9`.
+
+Plugin `1.1.0` passes the new `sdk: "capacitor"` argument to
+`ZintroWidgetConfiguration`. If Xcode still compiles against a stale pinned
+`zintro-sdk` checkout, it fails with `Extra argument 'sdk' in call` in
+`ZintroWidgetPlugin.swift`. Resolve packages as above; if the stale pin
+persists, delete `Package.resolved` (or the derived-data package cache) and run
+the resolve command again.
 
 ### Android
 
