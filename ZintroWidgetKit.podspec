@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name = 'ZintroWidgetKit'
-  s.version = '1.1.1'
+  s.version = '1.1.2'
   s.summary = 'Native iOS host for the ZinTro support widget.'
   s.license = { :type => 'MIT', :file => 'LICENSE' }
   s.homepage = 'https://doc.zintro.space/widget-sdk'
