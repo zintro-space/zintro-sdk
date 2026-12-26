@@ -9,7 +9,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/ionic-team/capacitor.git", exact: "9.2.0"),
-        .package(url: "https://github.com/zintro-space/zintro-sdk.git", from: "1.1.3"),
+        .package(url: "https://github.com/zintro-space/zintro-sdk.git", from: "1.1.4"),
     ],
     targets: [
         .target(
