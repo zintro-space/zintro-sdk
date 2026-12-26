@@ -442,7 +442,10 @@ public class ZintroWidgetPlugin extends Plugin {
                     dialog = null;
                 }
             }
-            view.closeGracefully(view::destroy);
+            view.closeGracefully(() -> {
+                view.destroy();
+                return kotlin.Unit.INSTANCE;
+            });
         });
 
         next.show();
@@ -484,7 +487,10 @@ public class ZintroWidgetPlugin extends Plugin {
             current.dismiss();
         }
         if (view != null) {
-            view.closeGracefully(view::destroy);
+            view.closeGracefully(() -> {
+                view.destroy();
+                return kotlin.Unit.INSTANCE;
+            });
         }
     }
 
